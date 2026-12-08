@@ -269,7 +269,7 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                 )
 
                 self.assertNotEqual(0, result.returncode)
-                expected_message = "not allowed" if attestations else "one of the arguments"
+                expected_message = "not allowed" if attestations else "requires exactly one"
                 self.assertIn(expected_message, result.stderr.lower())
                 self.assertFalse((cv / "resume-from-work-en.tex").exists())
 
@@ -427,6 +427,103 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("ambiguous variant", result.stderr.lower())
                 self.assertNotIn("secret", result.stdout + result.stderr)
+                self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_private_copy_rejects_canonical_origin_push_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(
+                root,
+                remote="https://github.com/example/private-copy.git",
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "set-url",
+                    "--add",
+                    "--push",
+                    "origin",
+                    "git@github.com:ai-job-search-dev/ai-job-search.git",
+                ],
+                check=True,
+            )
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("canonical public upstream", result.stderr.lower())
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_preview_matches_export_without_changing_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root)
+            bank_path, target_path = self.write_inputs(Path(directory))
+            before = {
+                path.relative_to(root): path.read_bytes()
+                for path in root.rglob("*")
+                if path.is_file()
+            }
+
+            preview = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--preview",
+            )
+
+            after_preview = {
+                path.relative_to(root): path.read_bytes()
+                for path in root.rglob("*")
+                if path.is_file()
+            }
+            output = cv / "resume-from-work-en.tex"
+            self.assertEqual(0, preview.returncode, preview.stderr)
+            self.assertFalse(output.exists())
+            self.assertEqual(before, after_preview)
+
+            export = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertEqual(0, export.returncode, export.stderr)
+            self.assertEqual(preview.stdout, output.read_text(encoding="utf-8"))
+
+    def test_preview_rejects_write_confirmation_options_without_writing(self):
+        for option in (
+            "--confirm-content-reviewed",
+            "--confirm-private-copy",
+            "--confirm-local-only",
+        ):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "job-search"
+                cv = initialize_job_search_repository(root)
+                bank_path, target_path = self.write_inputs(Path(directory))
+
+                result = self.run_handoff(
+                    root,
+                    bank_path,
+                    target_path,
+                    "--preview",
+                    option,
+                )
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("cannot be combined", result.stderr.lower())
                 self.assertFalse((cv / "resume-from-work-en.tex").exists())
 
     def test_local_only_attestation_succeeds_with_do_not_push_warning(self):

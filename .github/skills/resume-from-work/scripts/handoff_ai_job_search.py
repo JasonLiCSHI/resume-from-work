@@ -173,7 +173,7 @@ def _path_targets_upstream(path):
     return path == PUBLIC_UPSTREAM_PATH
 
 
-def git_output(root, *arguments):
+def git_output(root, *arguments, allow_missing=False):
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *arguments],
@@ -185,6 +185,8 @@ def git_output(root, *arguments):
     except (OSError, UnicodeError):
         raise ValueError("Git validation could not run.") from None
     if result.returncode:
+        if allow_missing and result.returncode == 1:
+            return ""
         raise ValueError("Git validation failed.")
     return result.stdout.strip()
 
@@ -237,14 +239,40 @@ def validate_destination(destination, language, private_copy):
     if private_copy:
         remotes = git_output(worktree_root, "remote").splitlines()
         if "origin" in remotes:
-            urls = git_output(
+            fetch_urls = git_output(
                 worktree_root,
                 "config",
                 "--local",
                 "--get-all",
                 "remote.origin.url",
             ).splitlines()
-            if any(_targets_public_upstream(url) for url in urls):
+            push_urls = git_output(
+                worktree_root,
+                "config",
+                "--local",
+                "--get-all",
+                "remote.origin.pushurl",
+                allow_missing=True,
+            ).splitlines()
+            effective_fetch_urls = git_output(
+                worktree_root,
+                "remote",
+                "get-url",
+                "--all",
+                "origin",
+            ).splitlines()
+            effective_push_urls = git_output(
+                worktree_root,
+                "remote",
+                "get-url",
+                "--push",
+                "--all",
+                "origin",
+            ).splitlines()
+            if any(
+                _targets_public_upstream(url)
+                for url in fetch_urls + push_urls + effective_fetch_urls + effective_push_urls
+            ):
                 raise ValueError(
                     "Private-copy mode cannot use the canonical public upstream or an ambiguous variant as origin."
                 )
@@ -274,12 +302,16 @@ def main():
     parser.add_argument("--ai-job-search", required=True, type=Path, help="AI Job Search Git worktree root")
     parser.add_argument("--language", choices=("zh", "en"), default="en")
     parser.add_argument(
-        "--confirm-content-reviewed",
-        required=True,
+        "--preview",
         action="store_true",
-        help="Confirm the generated addendum has been reviewed for accuracy",
+        help="Render the addendum to stdout without writing files or requiring export attestations",
     )
-    destination_attestation = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument(
+        "--confirm-content-reviewed",
+        action="store_true",
+        help="Confirm the preview was reviewed and the addendum is approved for writing",
+    )
+    destination_attestation = parser.add_mutually_exclusive_group()
     destination_attestation.add_argument(
         "--confirm-private-copy",
         action="store_true",
@@ -291,15 +323,28 @@ def main():
         help="Attest that the addendum will remain local and will not be pushed",
     )
     args = parser.parse_args()
+    has_destination_attestation = args.confirm_private_copy or args.confirm_local_only
+    if args.preview:
+        if args.confirm_content_reviewed or has_destination_attestation:
+            parser.error("--preview cannot be combined with write-confirmation options.")
+    else:
+        if not args.confirm_content_reviewed:
+            parser.error("normal export requires --confirm-content-reviewed; use --preview to review first.")
+        if not has_destination_attestation:
+            parser.error("normal export requires exactly one destination attestation.")
+
     try:
         output = validate_destination(
             args.ai_job_search,
             args.language,
-            args.confirm_private_copy,
+            args.confirm_private_copy and not args.preview,
         )
         bank = read_input(args.experience.expanduser(), "The experience bank")
         target = read_input(args.target.expanduser(), "The target")
         rendered = render_addendum(bank, target, args.language)
+        if args.preview:
+            print(rendered, end="")
+            return
         write_exclusive(output, rendered)
     except OSError as error:
         parser.exit(1, f"Cannot create addendum: {error.strerror or 'file unavailable'}.\n")
