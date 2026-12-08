@@ -3,7 +3,11 @@
 > **Turn the work you’ve already done into a resume you can stand behind—and tailor each application without starting over.**
 
 [![GitHub stars](https://img.shields.io/github/stars/JasonLiCSHI/resume-from-work?style=social)](https://github.com/JasonLiCSHI/resume-from-work/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [中文说明](#中文说明)
+
+This repository is licensed under the MIT License; that license applies only
+to this project, not to AI Job Search.
 
 The hard part of writing a resume is remembering what mattered, knowing what you can honestly claim, and working out which experience fits this job. **Resume from Work helps with all three.**
 
@@ -51,6 +55,19 @@ If Git evidence would help, the Skill defaults to the current branch and the las
 
 Use the [collection guide](.github/skills/resume-from-work/references/collection.md) for private repositories and supported work-item links.
 
+## Optional: Continue with AI Job Search
+
+The optional handoff creates and reviews an evidence addendum locally. This
+project does not upload your data or modify AI Job Search profiles. AI Job
+Search `/setup` ingests the reviewed `.tex` from `documents/cv/`, but writes
+personal candidate data into tracked profile files. Use a private working copy;
+do not push candidate data to a public upstream or public fork. After `/setup`,
+you can use the existing `/apply`, `/interview`, and `/outcome` workflow from
+AI Job Search. Those are upstream commands: this project does not provide job
+search, application tracking, PDF validation, or interview automation, and is
+not affiliated with or endorsed by AI Job Search. See the [handoff safeguards
+and commands](.github/skills/resume-from-work/references/tailoring.md).
+
 ## Privacy and design
 
 **You decide what leaves your machine.** Run private repository and tracker collection locally. Do not paste credentials, raw private work items, unreviewed patches, or private index files into chat. Share only the approved and redacted experience you want to use. Check your AI client’s data-handling settings before processing sensitive personal information.
@@ -90,8 +107,14 @@ python -B -S -m unittest discover -s tests -v
 
 复制整个 [`resume-from-work` 技能目录](.github/skills/resume-from-work) 到兼容 Agent Skills 的客户端，即可用虚构素材试跑。自己的私有 Git 和工单在本地终端读取，工单是可选项；无 Token 或无工单时仍可用旧简历、笔记和 Git。默认生成中英文 Markdown 和可本地打印的单栏 HTML。完整步骤见上方说明与[采集指南](.github/skills/resume-from-work/references/collection.md)。
 
+### 可选：继续使用 AI Job Search
+
+可选交接只在本地创建并审阅经历证据附录；本项目不会上传数据，也不会修改 AI Job Search 个人资料。AI Job Search 的 `/setup` 会导入 `documents/cv/` 中经审阅的 `.tex`，但也会把个人候选人数据写入受 Git 跟踪的资料文件。请使用私有工作副本；不要把候选人数据推送到公开上游仓库或公开 Fork。`/setup` 之后，可以使用 AI Job Search 现有的 `/apply`、`/interview` 和 `/outcome` 工作流。这些是上游命令，本项目不提供求职搜索、申请跟踪、PDF 验证或面试自动化；双方没有隶属或背书关系。详见[交接命令和隐私保护说明](.github/skills/resume-from-work/references/tailoring.md)。
+
 ### 架构概览
 
 Git 采集器整理提交证据 → 可选的本地 SQLite 代码图帮助理解代码结构 → Agent 将已确认的经历对应到一个目标岗位 → 本地渲染器生成简历和独立的核对页。**不依赖外部 MCP，不下载第三方简历主题；不确定的业绩数据由你确认，绝不靠猜测补齐。**
 
 欢迎点 Star、试用虚构示例，并告诉我们哪一步对你找工作最有帮助、哪里还需要改进。
+
+本仓库采用 MIT 许可证；该许可证仅适用于本项目，不适用于 AI Job Search。
