@@ -24,6 +24,10 @@ repositories). Keep `jobs` in reverse chronological order; each may describe
 an employment role or a standalone project. Each job has a `title` with `zh`
 and/or `en` wording, optional `organization` and `period` strings, and an
 `achievements` list. Only include verified dates and actual historical titles.
+Set `kind` to `employment` for a role or `project` for standalone project work.
+Older banks may omit `kind`; the Markdown/HTML renderer continues to accept
+them, but the LaTeX job-search addendum exports only explicitly typed
+employment entries.
 
 - An achievement has a unique `id`, `status` (`confirmed` or `pending`) and
   `bullet` text under the desired language keys (`zh`, `en`). A pending item can

@@ -1,6 +1,7 @@
 {
   "jobs": [
     {
+      "kind": "employment",
       "organization": "Example Logistics",
       "title": {"zh": "软件工程师", "en": "Software Engineer"},
       "period": "2022.04 – 2025.01",

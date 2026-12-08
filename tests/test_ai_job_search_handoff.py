@@ -1,0 +1,224 @@
+import copy
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SKILL = Path(__file__).resolve().parents[1] / ".github" / "skills" / "resume-from-work"
+SCRIPT = SKILL / "scripts" / "handoff_ai_job_search.py"
+
+
+def load_handoff():
+    spec = importlib.util.spec_from_file_location("handoff_ai_job_search", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def sample_bank():
+    return {
+        "jobs": [
+            {
+                "kind": "employment",
+                "organization": "Example Co.",
+                "title": {"en": "Software Engineer", "zh": "软件工程师"},
+                "period": "2022--2025",
+                "achievements": [
+                    {
+                        "id": "employment-proof",
+                        "status": "confirmed",
+                        "bullet": {"en": "Improved a production workflow.", "zh": "改进了生产工作流。"},
+                    },
+                    {
+                        "id": "pending-proof",
+                        "status": "pending",
+                        "bullet": {"en": "Unverified claim.", "zh": "待确认的说法。"},
+                    },
+                ],
+            },
+            {
+                "kind": "project",
+                "organization": "Example Project",
+                "title": {"en": "Project Engineer", "zh": "项目工程师"},
+                "period": "2024",
+                "achievements": [
+                    {
+                        "id": "project-proof",
+                        "status": "confirmed",
+                        "bullet": {"en": "Built a sample tool.", "zh": "构建了示例工具。"},
+                    }
+                ],
+            },
+        ]
+    }
+
+
+def sample_target():
+    return {
+        "source": "jd",
+        "role": {"en": "Software Engineer", "zh": "软件工程师"},
+        "requirements": [
+            {"requirement": "Improve workflows", "status": "supported", "ids": ["employment-proof"]},
+            {"requirement": "Build tools", "status": "supported", "ids": ["project-proof"]},
+            {"requirement": "Own the pending claim", "status": "gap", "ids": []},
+        ],
+    }
+
+
+class AIJobSearchHandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handoff()
+
+    def test_only_confirmed_employment_is_emitted_from_supported_achievements(self):
+        output = self.module.render_addendum(sample_bank(), sample_target(), "en")
+
+        self.assertIn(r"\section*{Professional Experience}", output)
+        self.assertIn(r"\subsection*{Software Engineer -- Example Co. (2022--2025)}", output)
+        self.assertIn(r"\begin{itemize}", output)
+        self.assertIn(r"  \item Improved a production workflow.", output)
+        self.assertIn(r"\end{itemize}", output)
+        self.assertNotIn("Built a sample tool.", output)
+        self.assertNotIn("Unverified claim.", output)
+        self.assertEqual(1, output.count(r"\item "))
+        self.assertTrue(output.endswith("\n"))
+        self.assertFalse(output.endswith("\n\n"))
+
+    def test_chinese_heading_and_bullet_are_preserved(self):
+        output = self.module.render_addendum(sample_bank(), sample_target(), "zh")
+
+        self.assertIn(r"\section*{工作经历}", output)
+        self.assertIn(r"\subsection*{软件工程师 -- Example Co. (2022--2025)}", output)
+        self.assertIn(r"  \item 改进了生产工作流。", output)
+
+    def test_tex_special_characters_are_escaped_in_dynamic_text(self):
+        bank = sample_bank()
+        job = bank["jobs"][0]
+        job["title"]["en"] = r"Role\{}$&#%_^~"
+        job["organization"] = r"Org\{}$&#%_^~"
+        job["period"] = r"Period\{}$&#%_^~"
+        job["achievements"][0]["bullet"]["en"] = r"Claim\{}$&#%_^~ 中文"
+        output = self.module.render_addendum(bank, sample_target(), "en")
+
+        escaped = (
+            r"Role\textbackslash{}\{\}\$\&\#\%\_\textasciicircum{}\textasciitilde{}"
+        )
+        self.assertIn(escaped, output)
+        self.assertIn(
+            r"Org\textbackslash{}\{\}\$\&\#\%\_\textasciicircum{}\textasciitilde{}",
+            output,
+        )
+        self.assertIn(
+            r"Period\textbackslash{}\{\}\$\&\#\%\_\textasciicircum{}\textasciitilde{}",
+            output,
+        )
+        self.assertIn(
+            r"Claim\textbackslash{}\{\}\$\&\#\%\_\textasciicircum{}\textasciitilde{} 中文",
+            output,
+        )
+
+    def test_untyped_roles_and_targets_without_confirmed_supported_employment_error(self):
+        untyped = sample_bank()
+        untyped["jobs"][0].pop("kind")
+        for bank, target in (
+            (untyped, sample_target()),
+            (sample_bank(), {
+                **sample_target(),
+                "requirements": [
+                    {"requirement": "Build tools", "status": "supported", "ids": ["project-proof"]}
+                ],
+            }),
+        ):
+            with self.subTest(bank=bank):
+                with self.assertRaisesRegex(ValueError, "employment"):
+                    self.module.render_addendum(bank, target, "en")
+
+    def test_pending_or_untyped_achievement_cannot_be_exported(self):
+        bank = sample_bank()
+        bank["jobs"][0]["kind"] = "employment"
+        target = copy.deepcopy(sample_target())
+        target["requirements"] = [
+            {"requirement": "Make an unverified claim", "status": "supported", "ids": ["pending-proof"]}
+        ]
+
+        with self.assertRaisesRegex(ValueError, "not confirmed"):
+            self.module.render_addendum(bank, target, "en")
+
+    def test_unsupported_explicit_job_kind_is_rejected(self):
+        for kind in ("contractor", None, ""):
+            with self.subTest(kind=kind):
+                bank = sample_bank()
+                bank["jobs"][0]["kind"] = kind
+                with self.assertRaisesRegex(ValueError, "kind"):
+                    self.module.render_addendum(bank, sample_target(), "en")
+
+    def test_import_helpers_work_in_isolated_and_normal_script_invocation(self):
+        bank = sample_bank()
+        target = sample_target()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bank_path = root / "bank.json"
+            target_path = root / "target.json"
+            bank_path.write_text(json.dumps(bank), encoding="utf-8")
+            target_path.write_text(json.dumps(target), encoding="utf-8")
+
+            for flags in ([], ["-I", "-S"]):
+                with self.subTest(flags=flags):
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            *flags,
+                            str(SCRIPT),
+                            "--experience",
+                            str(bank_path),
+                            "--target",
+                            str(target_path),
+                            "--language",
+                            "en",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertIn(r"\section*{Professional Experience}", result.stdout)
+                    self.assertTrue(result.stdout.endswith("\n"))
+
+    def test_standalone_renderer_still_accepts_legacy_jobs_without_kind(self):
+        bank = sample_bank()
+        bank["jobs"][0].pop("kind")
+        target = sample_target()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bank_path = root / "bank.json"
+            target_path = root / "target.json"
+            bank_path.write_text(json.dumps(bank), encoding="utf-8")
+            target_path.write_text(json.dumps(target), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    str(SKILL / "scripts" / "render_resume.py"),
+                    "--experience",
+                    str(bank_path),
+                    "--target",
+                    str(target_path),
+                    "--output-dir",
+                    str(root / "output"),
+                    "--language",
+                    "en",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+
+        self.assertEqual(0, result.returncode, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
