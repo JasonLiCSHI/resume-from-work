@@ -114,6 +114,7 @@ class MultilingualGraphTests(unittest.TestCase):
             second = collect("second.json")
             self.assertEqual(0, second.returncode, second.stderr)
             self.assertIn("reused", second.stdout)
+            self.assertIn('"csharp": 1', second.stdout)
             self.assertEqual([graph], list(root.glob("code-graph-*.sqlite3")))
             result = subprocess.run(
                 [sys.executable, "-I", "-S", str(SCRIPTS / "code_graph.py"), str(graph), "--symbol", "Helper"],

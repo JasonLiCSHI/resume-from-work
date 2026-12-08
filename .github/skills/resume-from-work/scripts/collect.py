@@ -5,7 +5,7 @@ import re
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -16,7 +16,7 @@ SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 
-from code_graph import build_graph, read_graph, snapshot
+from code_graph import build_graph
 from work_items import WorkItems, parse_scope
 
 
@@ -228,8 +228,6 @@ def main():
         scope = parse_scope(args.work_items) if args.work_items else None
         check_git_version()
         graph = None
-        skipped_languages = {}
-        partial_languages = {}
         with repository(args.repo, args.branch) as (repo, ref):
             if args.code_graph:
                 ref = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
@@ -237,11 +235,6 @@ def main():
             if args.code_graph:
                 graph = build_graph(partial(git_bytes, offline=True), repo, ref, output.parent,
                                     multilingual=args.graph_multilanguage)
-                if args.graph_multilanguage:
-                    with closing(read_graph(graph[0])) as db:
-                        _, _, _, skipped_json, partial_json = snapshot(db)
-                    skipped_languages = json.loads(skipped_json)
-                    partial_languages = json.loads(partial_json)
         items = match_work_items(commits, scope)
         report = {
             "provider": scope.provider if scope else None,
@@ -266,18 +259,17 @@ def main():
     matched = sum(ref["status"] == "matched" for commit in commits for ref in commit["references"])
     print(f"Private report saved: {len(commits)} commits, {matched} matched references, {misses} inaccessible items.")
     if graph is not None:
-        path, reused, skipped = graph
-        print(f"Local code graph {'reused' if reused else 'built'}: {path}")
-        if args.graph_multilanguage:
+        print(f"Local code graph {'reused' if graph.reused else 'built'}: {graph.path}")
+        if graph.snapshot.mode == "multilingual":
             print("Graph scope: Python definitions and imports; other supported languages have definitions and same-name candidate occurrences, not resolved references or call graphs.")
-            if skipped_languages:
-                print(f"Multilingual files not parsed (size or encoding): {json.dumps(skipped_languages, sort_keys=True)}")
-            if partial_languages:
-                print(f"Multilingual files with partial syntax trees: {json.dumps(partial_languages, sort_keys=True)}")
+            if graph.snapshot.skipped_languages:
+                print(f"Multilingual files not parsed (size or encoding): {json.dumps(graph.snapshot.skipped_languages, sort_keys=True)}")
+            if graph.snapshot.partial_languages:
+                print(f"Multilingual files with partial syntax trees: {json.dumps(graph.snapshot.partial_languages, sort_keys=True)}")
         else:
             print("Graph scope: file and directory paths for all languages; definitions and local imports only for Python. No symbol references or call graph.")
-        if skipped:
-            print(f"Python files not parsed (over size limit or unsupported syntax): {skipped}")
+        if graph.snapshot.skipped_python:
+            print(f"Python files not parsed (over size limit or unsupported syntax): {graph.snapshot.skipped_python}")
     if scope and not matched:
         print("No work items were linked to commits. Review the private report and confirm matches manually.")
     if not commits:

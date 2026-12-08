@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -33,6 +34,22 @@ CREATE INDEX import_target ON imports (target, source);
 CREATE TABLE candidates (path TEXT NOT NULL, name TEXT NOT NULL, line INTEGER NOT NULL, column INTEGER NOT NULL);
 CREATE INDEX candidate_name ON candidates (name, path, line, column);
 """
+
+
+@dataclass(frozen=True)
+class GraphSnapshot:
+    sha: str
+    skipped_python: int
+    mode: str
+    skipped_languages: dict[str, int]
+    partial_languages: dict[str, int]
+
+
+@dataclass(frozen=True)
+class GraphBuild:
+    path: Path
+    reused: bool
+    snapshot: GraphSnapshot
 
 
 def git_blobs(run_git, repo, objects):
@@ -83,6 +100,38 @@ def local_imports(path, node, paths):
             yield target
 
 
+def index_python(db, contents, python_paths, paths):
+    try:
+        tree = ast.parse(contents)
+    except (SyntaxError, RecursionError, ValueError):
+        return len(python_paths)
+    definitions = []
+    imports = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            kind = "class" if isinstance(node, ast.ClassDef) else "function"
+            definitions.append((node.name, kind, node.lineno))
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            imports.append(node)
+    for path in python_paths:
+        db.executemany("INSERT INTO symbols VALUES (?, ?, ?, ?)", ((path, *row) for row in definitions))
+        targets = {target for node in imports for target in local_imports(path, node, paths)}
+        db.executemany("INSERT INTO imports VALUES (?, ?)", ((path, target) for target in sorted(targets)))
+    return 0
+
+
+def index_multilingual(db, contents, path, language, parser, skipped, partial):
+    try:
+        definitions, references, has_errors = parse_source(parser, contents)
+    except UnicodeDecodeError:
+        skipped[language] = skipped.get(language, 0) + 1
+        return
+    if has_errors:
+        partial[language] = partial.get(language, 0) + 1
+    db.executemany("INSERT INTO symbols VALUES (?, ?, ?, ?)", ((path, *row) for row in definitions))
+    db.executemany("INSERT INTO candidates VALUES (?, ?, ?, ?)", ((path, *row) for row in references))
+
+
 def populate_graph(db, run_git, repo, sha, parsers):
     raw = run_git(repo, "ls-tree", "-rlz", "--full-tree", sha)
     files = []
@@ -124,37 +173,14 @@ def populate_graph(db, run_git, repo, sha, parsers):
     paths = {path for path, _ in files}
     for oid, contents in git_blobs(run_git, repo, list(objects.items())):
         if oid in python_paths:
-            try:
-                tree = ast.parse(contents)
-            except (SyntaxError, RecursionError, ValueError):
-                skipped += len(python_paths[oid])
-            else:
-                definitions = []
-                imports = []
-                for node in ast.walk(tree):
-                    if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                        kind = "class" if isinstance(node, ast.ClassDef) else "function"
-                        definitions.append((node.name, kind, node.lineno))
-                    elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                        imports.append(node)
-                for path in python_paths[oid]:
-                    db.executemany("INSERT INTO symbols VALUES (?, ?, ?, ?)", ((path, *row) for row in definitions))
-                    targets = {target for node in imports for target in local_imports(path, node, paths)}
-                    db.executemany("INSERT INTO imports VALUES (?, ?)", ((path, target) for target in sorted(targets)))
+            skipped += index_python(db, contents, python_paths[oid], paths)
         for path, language in other_paths.get(oid, []):
-            try:
-                definitions, references, partial = parse_source(parsers[language], contents)
-            except UnicodeDecodeError:
-                skipped_languages[language] = skipped_languages.get(language, 0) + 1
-                continue
-            if partial:
-                partial_languages[language] = partial_languages.get(language, 0) + 1
-            db.executemany("INSERT INTO symbols VALUES (?, ?, ?, ?)", ((path, *row) for row in definitions))
-            db.executemany("INSERT INTO candidates VALUES (?, ?, ?, ?)", ((path, *row) for row in references))
+            index_multilingual(db, contents, path, language, parsers[language], skipped_languages, partial_languages)
+    result = GraphSnapshot(sha, skipped, "multilingual" if parsers else "python", skipped_languages, partial_languages)
     db.execute("INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
-               (sha, skipped, "multilingual" if parsers else "python", json.dumps(skipped_languages),
-                json.dumps(partial_languages)))
-    return skipped
+               (result.sha, result.skipped_python, result.mode, json.dumps(result.skipped_languages),
+                json.dumps(result.partial_languages)))
+    return result
 
 
 def read_graph(path):
@@ -165,7 +191,8 @@ def snapshot(db):
     row = db.execute("SELECT sha, skipped_python, mode, skipped_languages, partial_languages FROM snapshot").fetchone()
     if row is None:
         raise ValueError("The code graph has no snapshot. Remove the cache file and build it again.")
-    return row
+    sha, skipped_python, mode, skipped_languages, partial_languages = row
+    return GraphSnapshot(sha, skipped_python, mode, json.loads(skipped_languages), json.loads(partial_languages))
 
 
 def build_graph(run_git, repo, sha, directory, multilingual=False):
@@ -175,34 +202,34 @@ def build_graph(run_git, repo, sha, directory, multilingual=False):
     path = directory / f"code-graph-v{SCHEMA_VERSION}-py{parser_version}{suffix}-{sha}.sqlite3"
     if path.exists():
         with closing(read_graph(path)) as db:
-            indexed_sha, skipped, mode, _, _ = snapshot(db)
-        if indexed_sha != sha:
+            result = snapshot(db)
+        if result.sha != sha:
             raise ValueError("Code graph snapshot does not match the selected commit. Remove the cache and retry.")
-        if mode != ("multilingual" if multilingual else "python"):
+        if result.mode != ("multilingual" if multilingual else "python"):
             raise ValueError("Code graph mode does not match the requested mode. Remove the cache and retry.")
-        return path, True, skipped
+        return GraphBuild(path, True, result)
     with TemporaryDirectory(prefix="code-graph-", dir=directory) as scratch:
         staging = Path(scratch) / "graph.sqlite3"
         staging.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(staging)) as db:
             db.executescript(SCHEMA)
-            skipped = populate_graph(db, run_git, repo, sha, parsers)
+            result = populate_graph(db, run_git, repo, sha, parsers)
             db.commit()
         os.replace(staging, path)
-    return path, False, skipped
+    return GraphBuild(path, False, result)
 
 
 def query_graph(db, file, directory, symbol, limit):
-    sha, skipped, mode, skipped_languages, partial_languages = snapshot(db)
+    graph = snapshot(db)
     report = {
-        "commit": sha, "skipped_python": skipped, "truncated": False,
+        "commit": graph.sha, "skipped_python": graph.skipped_python, "truncated": False,
         "index_scope": (
             "Python: static definitions and local imports. Supported other languages: static definitions and same-name candidate occurrences, not resolved references or a call graph. Unsupported languages: paths only."
-            if mode == "multilingual" else
+            if graph.mode == "multilingual" else
             "All languages: file and directory paths only. Python: static definitions and local imports; no symbol references or call graph."
         ),
-        "graph_mode": mode, "skipped_languages": json.loads(skipped_languages),
-        "partial_languages": json.loads(partial_languages),
+        "graph_mode": graph.mode, "skipped_languages": graph.skipped_languages,
+        "partial_languages": graph.partial_languages,
     }
     db.row_factory = sqlite3.Row
 
@@ -230,7 +257,7 @@ def query_graph(db, file, directory, symbol, limit):
         report["definitions"] = rows(
             "SELECT path, name, kind, line FROM symbols WHERE name = ? ORDER BY path, line LIMIT ?", symbol,
         )
-        if mode == "multilingual":
+        if graph.mode == "multilingual":
             report["candidate_occurrences"] = rows(
                 "SELECT path, line, column FROM candidates WHERE name = ? ORDER BY path, line, column LIMIT ?", symbol,
             )

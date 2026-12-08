@@ -191,10 +191,10 @@ class GitCollectorTests(unittest.TestCase):
             with repository("https://public.example.test/org/project.git", "main") as (repo, ref):
                 self.assertEqual(commit, run_git(repo, "rev-parse", ref).strip())
                 self.assertFalse((repo / "file 私.txt").exists())
-                graph, reused, _ = build_graph(git_bytes, repo, commit, self.root)
-                self.assertFalse(reused)
+                graph = build_graph(git_bytes, repo, commit, self.root)
+                self.assertFalse(graph.reused)
             self.assertFalse(repo.parent.exists())
-        result = self.query_graph(graph, "--file", "file 私.txt")
+        result = self.query_graph(graph.path, "--file", "file 私.txt")
         self.assertTrue(result["found"])
         self.assertEqual(commit, result["commit"])
 
@@ -243,21 +243,24 @@ class GitCollectorTests(unittest.TestCase):
         self.git("add", ".")
         first = self.snapshot("dev@example.test", 10, "First revision")
         with patch.dict(os.environ, self.env):
-            original, reused, _ = build_graph(git_bytes, self.repo, first, self.root)
-            self.assertFalse(reused)
+            original = build_graph(git_bytes, self.repo, first, self.root)
+            self.assertFalse(original.reused)
             unused_git = Mock(side_effect=AssertionError("Cache hit must not read Git objects"))
-            self.assertEqual((original, True, 0), build_graph(unused_git, self.repo, first, self.root))
+            reused = build_graph(unused_git, self.repo, first, self.root)
+            self.assertTrue(reused.reused)
+            self.assertEqual(original.path, reused.path)
+            self.assertEqual(original.snapshot, reused.snapshot)
             unused_git.assert_not_called()
 
             path.write_bytes(b"def second(): pass\n")
             self.git("add", ".")
             second = self.snapshot("dev@example.test", 11, "Second revision")
-            new, reused, _ = build_graph(git_bytes, self.repo, second, self.root)
-        self.assertNotEqual(original, new)
-        self.assertFalse(reused)
-        self.assertEqual([], self.query_graph(original, "--symbol", "second")["definitions"])
+            new = build_graph(git_bytes, self.repo, second, self.root)
+        self.assertNotEqual(original.path, new.path)
+        self.assertFalse(new.reused)
+        self.assertEqual([], self.query_graph(original.path, "--symbol", "second")["definitions"])
         self.assertEqual([{"path": "service.py", "name": "second", "kind": "function", "line": 1}],
-                         self.query_graph(new, "--symbol", "second")["definitions"])
+                         self.query_graph(new.path, "--symbol", "second")["definitions"])
 
 
 class WorkItemTests(unittest.TestCase):
