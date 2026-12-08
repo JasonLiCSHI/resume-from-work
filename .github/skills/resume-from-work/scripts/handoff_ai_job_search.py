@@ -1,6 +1,9 @@
 import argparse
+import re
+import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
@@ -34,6 +37,8 @@ TEX_ESCAPES = {
     "^": r"\textasciicircum{}",
     "~": r"\textasciitilde{}",
 }
+
+PUBLIC_UPSTREAM = "github.com/ai-job-search-dev/ai-job-search"
 
 
 def escape_tex(value):
@@ -90,20 +95,153 @@ def render_addendum(bank, target, language):
     return "\n".join(lines) + "\n"
 
 
+def normalize_remote(remote):
+    remote = remote.strip()
+    scp_match = re.fullmatch(r"(?:[^@/:]+@)?github\.com:(.+)", remote, re.IGNORECASE)
+    if scp_match:
+        path = scp_match.group(1)
+        host = "github.com"
+    else:
+        parsed = urlsplit(remote)
+        if parsed.scheme.lower() not in ("https", "ssh") or not parsed.hostname:
+            return None
+        host = parsed.hostname.lower()
+        path = parsed.path
+
+    path = path.strip("/")
+    if path.lower().endswith(".git"):
+        path = path[:-4]
+    return f"{host}/{path}".lower()
+
+
+def git_output(root, *arguments):
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), *arguments],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except (OSError, UnicodeError):
+        raise ValueError("Git validation could not run.") from None
+    if result.returncode:
+        raise ValueError("Git validation failed.")
+    return result.stdout.strip()
+
+
+def validate_destination(destination, language, private_copy):
+    try:
+        selected_root = destination.expanduser().resolve(strict=True)
+    except OSError:
+        raise ValueError("The AI Job Search destination must be an existing Git worktree root.") from None
+    if not selected_root.is_dir():
+        raise ValueError("The AI Job Search destination must be an existing Git worktree root.")
+
+    worktree_text = git_output(selected_root, "rev-parse", "--show-toplevel")
+    try:
+        worktree_root = Path(worktree_text).resolve(strict=True)
+    except OSError:
+        raise ValueError("Git did not return a valid worktree root.") from None
+    if selected_root != worktree_root:
+        raise ValueError("The AI Job Search destination must resolve to the Git worktree root.")
+
+    cv_directory = worktree_root / "documents" / "cv"
+    if not cv_directory.is_dir():
+        raise ValueError("The existing documents/cv directory is required.")
+
+    output = cv_directory / f"resume-from-work-{language}.tex"
+    resolved_output = output.resolve(strict=False)
+    try:
+        resolved_output.relative_to(worktree_root)
+    except ValueError:
+        raise ValueError("The final output must be inside the Git worktree.") from None
+
+    ignored = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(worktree_root),
+            "check-ignore",
+            "--quiet",
+            "--",
+            f"documents/cv/{output.name}",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if ignored.returncode != 0:
+        if ignored.returncode == 1:
+            raise ValueError("The final output path must be ignored by Git.")
+        raise ValueError("Git could not validate the output ignore rule.")
+
+    if private_copy:
+        remotes = git_output(worktree_root, "remote").splitlines()
+        if "origin" in remotes:
+            urls = git_output(worktree_root, "remote", "get-url", "--all", "origin").splitlines()
+            if any(normalize_remote(url) == PUBLIC_UPSTREAM for url in urls):
+                raise ValueError("Private-copy mode cannot use the canonical public upstream as origin.")
+
+    return output
+
+
+def write_exclusive(output, content):
+    created = False
+    try:
+        with output.open("x", encoding="utf-8", newline="\n") as stream:
+            created = True
+            stream.write(content)
+    except OSError:
+        if created:
+            try:
+                output.unlink()
+            except OSError:
+                pass
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description="Render confirmed employment achievements as a LaTeX addendum.")
     parser.add_argument("--experience", required=True, type=Path, help="Reusable experience bank JSON")
     parser.add_argument("--target", required=True, type=Path, help="Target role and requirement mapping JSON")
+    parser.add_argument("--ai-job-search", required=True, type=Path, help="AI Job Search Git worktree root")
     parser.add_argument("--language", choices=("zh", "en"), default="en")
+    parser.add_argument(
+        "--confirm-content-reviewed",
+        required=True,
+        action="store_true",
+        help="Confirm the generated addendum has been reviewed for accuracy",
+    )
+    destination_attestation = parser.add_mutually_exclusive_group(required=True)
+    destination_attestation.add_argument(
+        "--confirm-private-copy",
+        action="store_true",
+        help="Attest that the selected destination is a private copy",
+    )
+    destination_attestation.add_argument(
+        "--confirm-local-only",
+        action="store_true",
+        help="Attest that the addendum will remain local and will not be pushed",
+    )
     args = parser.parse_args()
     try:
+        output = validate_destination(
+            args.ai_job_search,
+            args.language,
+            args.confirm_private_copy,
+        )
         bank = read_input(args.experience.expanduser(), "The experience bank")
         target = read_input(args.target.expanduser(), "The target")
-        print(render_addendum(bank, target, args.language), end="")
+        rendered = render_addendum(bank, target, args.language)
+        write_exclusive(output, rendered)
     except OSError as error:
-        parser.exit(1, f"Cannot read input: {error.strerror or 'file unavailable'}.\n")
+        parser.exit(1, f"Cannot create addendum: {error.strerror or 'file unavailable'}.\n")
     except ValueError as error:
-        parser.exit(1, f"Cannot render addendum: {error}\n")
+        parser.exit(1, f"Cannot create addendum: {error}\n")
+
+    if args.confirm_local_only:
+        print("Warning: local-only attestation selected; do not push this addendum or repository.", file=sys.stderr)
+    print(f"Generated addendum for review: {output}")
 
 
 if __name__ == "__main__":

@@ -69,6 +69,21 @@ def sample_target():
     }
 
 
+def initialize_job_search_repository(root, ignored=True, remote=None):
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    if ignored:
+        (root / ".gitignore").write_text("documents/cv/*.tex\n", encoding="utf-8")
+    cv = root / "documents" / "cv"
+    cv.mkdir(parents=True)
+    if remote:
+        subprocess.run(
+            ["git", "-C", str(root), "remote", "add", "origin", remote],
+            check=True,
+        )
+    return cv
+
+
 class AIJobSearchHandoffTests(unittest.TestCase):
     def setUp(self):
         self.module = load_handoff()
@@ -164,6 +179,8 @@ class AIJobSearchHandoffTests(unittest.TestCase):
             target_path = root / "target.json"
             bank_path.write_text(json.dumps(bank), encoding="utf-8")
             target_path.write_text(json.dumps(target), encoding="utf-8")
+            repository = root / "job-search"
+            cv = initialize_job_search_repository(repository)
 
             for flags in ([], ["-I", "-S"]):
                 with self.subTest(flags=flags):
@@ -176,6 +193,10 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                             str(bank_path),
                             "--target",
                             str(target_path),
+                            "--ai-job-search",
+                            str(repository),
+                            "--confirm-content-reviewed",
+                            "--confirm-private-copy",
                             "--language",
                             "en",
                         ],
@@ -184,8 +205,236 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                         encoding="utf-8",
                     )
                     self.assertEqual(0, result.returncode, result.stderr)
-                    self.assertIn(r"\section*{Professional Experience}", result.stdout)
-                    self.assertTrue(result.stdout.endswith("\n"))
+                    self.assertIn("for review", result.stdout.lower())
+                    output = cv / "resume-from-work-en.tex"
+                    self.assertIn(r"\section*{Professional Experience}", output.read_text(encoding="utf-8"))
+                    output.unlink()
+
+    def run_handoff(self, root, bank_path, target_path, *extra_args, flags=()):
+        return subprocess.run(
+            [
+                sys.executable,
+                *flags,
+                str(SCRIPT),
+                "--experience",
+                str(bank_path),
+                "--target",
+                str(target_path),
+                "--ai-job-search",
+                str(root),
+                *extra_args,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def write_inputs(self, root):
+        bank_path = root / "bank.json"
+        target_path = root / "target.json"
+        bank_path.write_text(json.dumps(sample_bank()), encoding="utf-8")
+        target_path.write_text(json.dumps(sample_target()), encoding="utf-8")
+        return bank_path, target_path
+
+    def test_requires_content_review_attestation_without_writing_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root)
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-private-copy",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("--confirm-content-reviewed", result.stderr)
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_requires_exactly_one_destination_attestation_without_writing_output(self):
+        for attestations in ((), ("--confirm-private-copy", "--confirm-local-only")):
+            with self.subTest(attestations=attestations), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "job-search"
+                cv = initialize_job_search_repository(root)
+                bank_path, target_path = self.write_inputs(Path(directory))
+
+                result = self.run_handoff(
+                    root,
+                    bank_path,
+                    target_path,
+                    "--confirm-content-reviewed",
+                    *attestations,
+                )
+
+                self.assertNotEqual(0, result.returncode)
+                expected_message = "not allowed" if attestations else "one of the arguments"
+                self.assertIn(expected_message, result.stderr.lower())
+                self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_rejects_missing_cv_directory_without_creating_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-local-only",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("documents/cv", result.stderr)
+            self.assertFalse((root / "documents" / "cv").exists())
+
+    def test_rejects_destination_that_is_not_the_worktree_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root)
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                cv,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-local-only",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("worktree root", result.stderr.lower())
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_rejects_output_not_ignored_by_git_without_writing_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root, ignored=False)
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-local-only",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("ignored by git", result.stderr.lower())
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_invalid_input_is_rejected_before_output_is_created(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root)
+            bank_path, target_path = self.write_inputs(Path(directory))
+            bank_path.write_text("{invalid json", encoding="utf-8")
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("invalid json", result.stderr.lower())
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_rejects_public_upstream_remote_in_private_copy_mode(self):
+        for remote in (
+            "https://github.com/ai-job-search-dev/ai-job-search",
+            "git@github.com:ai-job-search-dev/ai-job-search.git",
+        ):
+            with self.subTest(remote=remote), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "job-search"
+                cv = initialize_job_search_repository(root, remote=remote)
+                bank_path, target_path = self.write_inputs(Path(directory))
+
+                result = self.run_handoff(
+                    root,
+                    bank_path,
+                    target_path,
+                    "--confirm-content-reviewed",
+                    "--confirm-private-copy",
+                )
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("canonical public upstream", result.stderr.lower())
+                self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_local_only_attestation_succeeds_with_do_not_push_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(
+                root,
+                remote="git@github.com:ai-job-search-dev/ai-job-search.git",
+            )
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-local-only",
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("do not push", result.stderr.lower())
+            self.assertTrue((cv / "resume-from-work-en.tex").is_file())
+
+    def test_private_copy_writes_exact_english_addendum_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(
+                root,
+                remote="https://github.com/example/private-copy.git",
+            )
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+                "--language",
+                "en",
+                flags=("-I", "-S"),
+            )
+
+            output = cv / "resume-from-work-en.tex"
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertTrue(output.is_file())
+            self.assertIn("for review", result.stdout.lower())
+            self.assertIn(r"\section*{Professional Experience}", output.read_text(encoding="utf-8"))
+            self.assertEqual({output}, set(cv.glob("resume-from-work-*.tex")))
+
+    def test_existing_output_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(root)
+            output = cv / "resume-from-work-en.tex"
+            output.write_text("existing content\n", encoding="utf-8")
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual("existing content\n", output.read_text(encoding="utf-8"))
 
     def test_standalone_renderer_still_accepts_legacy_jobs_without_kind(self):
         bank = sample_bank()
