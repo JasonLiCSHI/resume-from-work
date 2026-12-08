@@ -1,0 +1,9 @@
+{
+  "role": {"zh": "后端平台工程师", "en": "Backend Platform Engineer"},
+  "source": "jd",
+  "requirements": [
+    {"requirement": "Improve database read performance", "status": "supported", "ids": ["batch"]},
+    {"requirement": "Design resilient retry behavior", "status": "supported", "ids": ["retry", "batch"]},
+    {"requirement": "Operate Kubernetes clusters", "status": "gap", "ids": []}
+  ]
+}

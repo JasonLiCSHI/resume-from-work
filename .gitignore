@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.resume-private/
+code-graph-v*.sqlite3
+evidence.json
+resume-*.md
+resume-*.html
+resume-*.json

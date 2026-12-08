@@ -1,0 +1,44 @@
+{
+  "jobs": [
+    {
+      "organization": "Example Logistics",
+      "title": {"zh": "软件工程师", "en": "Software Engineer"},
+      "period": "2022.04 – 2025.01",
+      "achievements": [
+        {
+          "id": "batch",
+          "status": "confirmed",
+          "bullet": {
+            "zh": "将调度记录改为批量读取，在模拟基准中将平均查询时间从 180 ms 降至 60 ms。",
+            "en": "Batched dispatch-record reads, reducing average query time from 180 ms to 60 ms in a synthetic benchmark."
+          },
+          "evidence": "Synthetic benchmark record EXAMPLE-123 (private review only)"
+        },
+        {
+          "id": "release",
+          "status": "confirmed",
+          "bullet": {
+            "zh": "协调两个团队完成分阶段上线，制定回滚条件并主持上线评审。",
+            "en": "Coordinated a phased rollout across two teams, defining rollback criteria and leading release reviews."
+          }
+        },
+        {
+          "id": "retry",
+          "status": "confirmed",
+          "bullet": {
+            "zh": "实现带退避的重试，并添加重试耗尽后的告警。",
+            "en": "Implemented retries with backoff and added an alert for exhausted retries."
+          }
+        },
+        {
+          "id": "budget",
+          "status": "pending",
+          "bullet": {
+            "zh": "预算职责待确认。",
+            "en": "Budget ownership is unconfirmed."
+          }
+        }
+      ]
+    }
+  ]
+}
