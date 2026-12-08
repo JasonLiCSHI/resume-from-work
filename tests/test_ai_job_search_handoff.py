@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -210,7 +211,7 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                     self.assertIn(r"\section*{Professional Experience}", output.read_text(encoding="utf-8"))
                     output.unlink()
 
-    def run_handoff(self, root, bank_path, target_path, *extra_args, flags=()):
+    def run_handoff(self, root, bank_path, target_path, *extra_args, flags=(), env=None):
         return subprocess.run(
             [
                 sys.executable,
@@ -227,6 +228,7 @@ class AIJobSearchHandoffTests(unittest.TestCase):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            env=env,
         )
 
     def write_inputs(self, root):
@@ -502,6 +504,46 @@ class AIJobSearchHandoffTests(unittest.TestCase):
 
             self.assertEqual(0, export.returncode, export.stderr)
             self.assertEqual(preview.stdout, output.read_text(encoding="utf-8"))
+
+    def test_chinese_preview_and_export_messages_are_safe_under_cp1252(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "求职" / "job-search"
+            cv = initialize_job_search_repository(root)
+            bank_path, target_path = self.write_inputs(Path(directory))
+            environment = os.environ.copy()
+            environment["PYTHONIOENCODING"] = "cp1252"
+
+            preview = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--preview",
+                "--language",
+                "zh",
+                env=environment,
+            )
+
+            output = cv / "resume-from-work-zh.tex"
+            expected = self.module.render_addendum(sample_bank(), sample_target(), "zh")
+            self.assertEqual(0, preview.returncode, preview.stderr)
+            self.assertEqual(expected, preview.stdout)
+            self.assertFalse(output.exists())
+
+            export = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-local-only",
+                "--language",
+                "zh",
+                env=environment,
+            )
+
+            self.assertEqual(0, export.returncode, export.stderr)
+            self.assertEqual(expected, output.read_text(encoding="utf-8"))
+            self.assertIn("Generated addendum for review: resume-from-work-zh.tex", export.stdout)
+            self.assertTrue(export.stdout.isascii())
 
     def test_preview_rejects_write_confirmation_options_without_writing(self):
         for option in (

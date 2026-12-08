@@ -343,7 +343,8 @@ def main():
         target = read_input(args.target.expanduser(), "The target")
         rendered = render_addendum(bank, target, args.language)
         if args.preview:
-            print(rendered, end="")
+            sys.stdout.reconfigure(encoding="utf-8")
+            sys.stdout.write(rendered)
             return
         write_exclusive(output, rendered)
     except OSError as error:
@@ -353,7 +354,7 @@ def main():
 
     if args.confirm_local_only:
         print("Warning: local-only attestation selected; do not push this addendum or repository.", file=sys.stderr)
-    print(f"Generated addendum for review: {output}")
+    print(f"Generated addendum for review: {output.name}")
 
 
 if __name__ == "__main__":
