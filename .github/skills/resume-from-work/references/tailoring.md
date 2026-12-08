@@ -24,6 +24,10 @@ repositories). Keep `jobs` in reverse chronological order; each may describe
 an employment role or a standalone project. Each job has a `title` with `zh`
 and/or `en` wording, optional `organization` and `period` strings, and an
 `achievements` list. Only include verified dates and actual historical titles.
+Set `kind` to `employment` for a role or `project` for standalone project work.
+Older banks may omit `kind`; the Markdown/HTML renderer continues to accept
+them, but the LaTeX job-search addendum exports only explicitly typed
+employment entries.
 
 - An achievement has a unique `id`, `status` (`confirmed` or `pending`) and
   `bullet` text under the desired language keys (`zh`, `en`). A pending item can
@@ -67,3 +71,77 @@ overlap. If nothing is supported, the renderer produces the review only.
 
 The bundled template does not fetch themes, scripts, fonts, or stylesheets.
 Resume formats differ by posting; do not claim the template passes every ATS.
+
+## Optional AI Job Search handoff
+
+The default outputs remain the standalone Markdown and HTML drafts above. This
+optional handoff generates an employment-evidence `.tex` addendum locally for
+the public AI Job Search release **v2.2.1 (2026-12-07)**. This is unaffiliated
+community compatibility, not a partnership, endorsement, or official
+integration.
+
+The addendum contains only confirmed achievements selected by supported
+requirements. Every included bank job must have an explicit `kind: employment`;
+standalone projects and jobs with no `kind` are excluded. Do not put employment
+achievements in AI Job Search's `documents/projects/`.
+
+The script requires an existing `documents/cv/` directory in the AI Job Search
+worktree, and requires the destination `.tex` path to be ignored by Git. It
+uses UTF-8, creates the output exclusively, and refuses to overwrite an
+existing file. The preview prints the exact content that an export would write
+to the language-specific file; preview does not write files and needs no write
+confirmations.
+
+The commands below are illustrative PowerShell examples. They assume the
+experience bank and distinct target files already exist at the shown paths,
+and that `$HOME\private\ai-job-search` is your private working copy:
+
+```powershell
+python .\scripts\handoff_ai_job_search.py `
+  --experience "$HOME\private-resume\resume-bank.json" `
+  --target "$HOME\private-resume\target-en.json" `
+  --ai-job-search "$HOME\private\ai-job-search" `
+  --language en `
+  --preview
+
+python .\scripts\handoff_ai_job_search.py `
+  --experience "$HOME\private-resume\resume-bank.json" `
+  --target "$HOME\private-resume\target-zh.json" `
+  --ai-job-search "$HOME\private\ai-job-search" `
+  --language zh `
+  --preview
+```
+
+Review the printed `.tex` content, then explicitly approve that exact content.
+For an actual write, choose and attest the destination as a private copy or
+local-only use. These example exports attest to a private copy:
+
+```powershell
+python .\scripts\handoff_ai_job_search.py `
+  --experience "$HOME\private-resume\resume-bank.json" `
+  --target "$HOME\private-resume\target-en.json" `
+  --ai-job-search "$HOME\private\ai-job-search" `
+  --language en `
+  --confirm-content-reviewed `
+  --confirm-private-copy
+
+python .\scripts\handoff_ai_job_search.py `
+  --experience "$HOME\private-resume\resume-bank.json" `
+  --target "$HOME\private-resume\target-zh.json" `
+  --ai-job-search "$HOME\private\ai-job-search" `
+  --language zh `
+  --confirm-content-reviewed `
+  --confirm-private-copy
+```
+
+If the destination is not a private copy, replace `--confirm-private-copy`
+with `--confirm-local-only`; the two destination attestations are mutually
+exclusive. Never push personal candidate data to a public upstream or public
+fork. AI Job Search `/setup` ingests the reviewed `.tex` from `documents/cv/`,
+then writes personal candidate data to tracked profile files. Use a private
+working copy, and review its changes before doing anything with them. Its
+existing `/apply`, `/interview`, and `/outcome` commands are upstream's
+workflow, not automation provided by this project.
+
+Expected output basenames are `documents/cv/resume-from-work-en.tex` and
+`documents/cv/resume-from-work-zh.tex`.

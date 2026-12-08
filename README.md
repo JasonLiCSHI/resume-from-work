@@ -5,6 +5,10 @@
 > **Turn the work you’ve already done into a resume you can stand behind—and tailor each application without starting over.**
 
 [![GitHub stars](https://img.shields.io/github/stars/JasonLiCSHI/resume-from-work?style=social)](https://github.com/JasonLiCSHI/resume-from-work/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+This repository is licensed under the MIT License; that license applies only
+to this project, not to AI Job Search.
 
 The hard part of writing a resume is remembering what mattered, knowing what you can honestly claim, and working out which experience fits this job. **Resume from Work helps with all three.**
 
@@ -51,6 +55,19 @@ The examples are invented. You can try another target using the same sample expe
 If Git evidence would help, the Skill defaults to the current branch and the last six months. Review or change the author email, branch, and date range if needed. Add a work-item link only when you want Jira or Azure DevOps evidence; if a token is required, enter it only at the hidden prompt in **your own terminal**. A missing token or ticket must not block using your resume, notes, or Git history.
 
 Use the [collection guide](.github/skills/resume-from-work/references/collection.md) for private repositories and supported work-item links.
+
+## Optional: Continue with AI Job Search
+
+The optional handoff creates and reviews an evidence addendum locally. This
+project does not upload your data or modify AI Job Search profiles. AI Job
+Search `/setup` ingests the reviewed `.tex` from `documents/cv/`, but writes
+personal candidate data into tracked profile files. Use a private working copy;
+do not push candidate data to a public upstream or public fork. After `/setup`,
+you can use the existing `/apply`, `/interview`, and `/outcome` workflow from
+AI Job Search. Those are upstream commands: this project does not provide job
+search, application tracking, PDF validation, or interview automation, and is
+not affiliated with or endorsed by AI Job Search. See the [handoff safeguards
+and commands](.github/skills/resume-from-work/references/tailoring.md).
 
 ## Privacy and design
 

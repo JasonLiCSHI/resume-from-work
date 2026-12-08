@@ -113,10 +113,10 @@ titles. Use the
 the bank; the rendering layout is separate. Do not add raw patches, internal
 links, ticket IDs, unverified metrics or pending claims to application wording.
 
-Use [the bundled renderer](references/tailoring.md) to export separate Markdown
-and printable single-column HTML drafts (default: Simplified Chinese and
-English). Do not make users choose a template or language if the defaults work.
-It inserts only bank achievements that support at least one
+Use [the bundled renderer](references/tailoring.md) by default to export
+separate Markdown and printable single-column HTML drafts (default: Simplified
+Chinese and English). Do not make users choose a template or language if the
+defaults work. It inserts only bank achievements that support at least one
 requirement and writes a separate private review with partial matches and gaps.
 If nothing is supported, report the gap instead of making an empty resume.
 For private data, have the user render in their own terminal or use only their
@@ -124,3 +124,24 @@ approved, redacted inputs. Reuse the agreed private destination and use a new
 subdirectory per target. Ask for a destination only if none was agreed. Point
 the user to the drafts and the private review separately; never publish or
 submit either.
+
+### Optional AI Job Search handoff
+
+Standalone Markdown and HTML exports remain the default. Offer the optional
+AI Job Search handoff only after the candidate has seen the supported/partial/gap
+mapping and reviewed the exact generated `.tex` content printed by
+`handoff_ai_job_search.py --preview`. Preview writes nothing and needs no write
+confirmation. Ask the candidate to explicitly approve that reviewed content;
+then have them choose and attest either a private working copy or local-only
+use. Only after both approvals, run the export with
+`--confirm-content-reviewed` and exactly one of `--confirm-private-copy` or
+`--confirm-local-only`. See [the handoff commands and safeguards](references/tailoring.md).
+
+The handoff places the reviewed addendum under `documents/cv/`. AI Job Search's
+`/setup` ingests the `.tex` there, but also writes personal candidate data to
+tracked profile files. Recommend using a private working copy and never pushing
+candidate data to a public upstream or public fork. Employment achievements
+belong in this CV addendum, not `documents/projects/`. After `/setup`, the
+candidate may use AI Job Search's existing `/apply`, `/interview`, and
+`/outcome` workflow; do not reimplement or imply that this Skill automates
+those upstream commands.
