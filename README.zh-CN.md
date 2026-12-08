@@ -21,7 +21,7 @@
 
 ## 可选：继续使用 AI Job Search
 
-可选交接只在本地创建并审阅经历证据附录；本项目不会上传数据，也不会修改 AI Job Search 个人资料。AI Job Search 的 `/setup` 会导入 `documents/cv/` 中经审阅的 `.tex`，但也会把个人候选人数据写入受 Git 跟踪的资料文件。请使用私有工作副本；不要把候选人数据推送到公开上游仓库或公开 Fork。`/setup` 之后，可以使用 AI Job Search 现有的 `/apply`、`/interview` 和 `/outcome` 工作流。这些是上游命令，本项目不提供求职搜索、申请跟踪、PDF 验证或面试自动化；双方没有隶属或背书关系。详见[交接命令和隐私保护说明](.github/skills/resume-from-work/references/tailoring.md)。
+可选交接只在本地创建并审阅经历证据附录；本项目不会上传数据，也不会修改 AI Job Search 个人资料。[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search) 的 `/setup` 会导入 `documents/cv/` 中经审阅的 `.tex`，但也会把个人候选人数据写入受 Git 跟踪的资料文件。请使用私有工作副本；不要把候选人数据推送到公开上游仓库或公开 Fork。`/setup` 之后，可以使用 AI Job Search 现有的 `/apply`、`/interview` 和 `/outcome` 工作流。这些是上游命令，本项目不提供求职搜索、申请跟踪、PDF 验证或面试自动化；双方没有隶属或背书关系。详见[交接命令和隐私保护说明](.github/skills/resume-from-work/references/tailoring.md)。
 
 ## 架构概览
 

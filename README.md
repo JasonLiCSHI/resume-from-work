@@ -59,8 +59,9 @@ Use the [collection guide](.github/skills/resume-from-work/references/collection
 ## Optional: Continue with AI Job Search
 
 The optional handoff creates and reviews an evidence addendum locally. This
-project does not upload your data or modify AI Job Search profiles. AI Job
-Search `/setup` ingests the reviewed `.tex` from `documents/cv/`, but writes
+project does not upload your data or modify AI Job Search profiles.
+[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search)'s `/setup`
+ingests the reviewed `.tex` from `documents/cv/`, but writes
 personal candidate data into tracked profile files. Use a private working copy;
 do not push candidate data to a public upstream or public fork. After `/setup`,
 you can use the existing `/apply`, `/interview`, and `/outcome` workflow from

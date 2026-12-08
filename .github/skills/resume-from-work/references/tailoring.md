@@ -76,9 +76,9 @@ Resume formats differ by posting; do not claim the template passes every ATS.
 
 The default outputs remain the standalone Markdown and HTML drafts above. This
 optional handoff generates an employment-evidence `.tex` addendum locally for
-the public AI Job Search release **v2.2.1 (2026-12-07)**. This is unaffiliated
-community compatibility, not a partnership, endorsement, or official
-integration.
+the public [AI Job Search v2.2.1 release](https://github.com/ai-job-search-dev/ai-job-search/releases/tag/v2.2.1)
+(2026-12-07). This is unaffiliated community compatibility, not a partnership,
+endorsement, or official integration.
 
 The addendum contains only confirmed achievements selected by supported
 requirements. Every included bank job must have an explicit `kind: employment`;

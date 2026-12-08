@@ -21,7 +21,7 @@
 
 ## 任意：AI Job Searchと併用する
 
-任意の引き継ぎ機能は、経験の根拠を示す付録をローカルで作成・確認するだけです。このプロジェクトがデータをアップロードすることも、AI Job Searchのプロフィールを変更することもありません。AI Job Searchの`/setup`は、確認済みの`documents/cv/`内の`.tex`を取り込みますが、個人の候補者データをGitで管理されるプロフィールファイルに書き込みます。非公開の作業用コピーを使用し、候補者データを公開リポジトリや公開フォークにpushしないでください。`/setup`の後は、AI Job Searchの既存の`/apply`、`/interview`、`/outcome`ワークフローを使えます。これらはアップストリームのコマンドであり、このプロジェクトは求人検索、応募管理、PDF検証、面接の自動化を提供しません。AI Job Searchとの提携や推奨関係はありません。詳しくは[引き継ぎコマンドとプライバシーの注意](.github/skills/resume-from-work/references/tailoring.md)をご覧ください。
+任意の引き継ぎ機能は、経験の根拠を示す付録をローカルで作成・確認するだけです。このプロジェクトがデータをアップロードすることも、AI Job Searchのプロフィールを変更することもありません。[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search)の`/setup`は、確認済みの`documents/cv/`内の`.tex`を取り込みますが、個人の候補者データをGitで管理されるプロフィールファイルに書き込みます。非公開の作業用コピーを使用し、候補者データを公開リポジトリや公開フォークにpushしないでください。`/setup`の後は、AI Job Searchの既存の`/apply`、`/interview`、`/outcome`ワークフローを使えます。これらはアップストリームのコマンドであり、このプロジェクトは求人検索、応募管理、PDF検証、面接の自動化を提供しません。AI Job Searchとの提携や推奨関係はありません。詳しくは[引き継ぎコマンドとプライバシーの注意](.github/skills/resume-from-work/references/tailoring.md)をご覧ください。
 
 ## アーキテクチャ概要
 

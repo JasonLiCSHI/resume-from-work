@@ -21,7 +21,7 @@
 
 ## 선택 사항: AI Job Search와 함께 사용하기
 
-선택적 인계 기능은 경험 근거 부록을 로컬에서만 만들고 검토합니다. 이 프로젝트는 데이터를 업로드하지 않으며 AI Job Search 프로필도 수정하지 않습니다. AI Job Search의 `/setup`은 검토를 마친 `documents/cv/`의 `.tex` 파일을 가져오지만, 개인 후보자 데이터를 Git으로 추적되는 프로필 파일에 기록합니다. 비공개 작업 복사본을 사용하고, 후보자 데이터를 공개 업스트림 저장소나 공개 포크에 push하지 마세요. `/setup` 이후에는 AI Job Search의 기존 `/apply`, `/interview`, `/outcome` 워크플로를 사용할 수 있습니다. 이는 업스트림 명령이며, 이 프로젝트는 채용 검색, 지원 관리, PDF 검증, 면접 자동화를 제공하지 않습니다. AI Job Search와 제휴하거나 보증받은 관계가 아닙니다. 자세한 내용은 [인계 명령 및 개인정보 보호 안내](.github/skills/resume-from-work/references/tailoring.md)를 참고하세요.
+선택적 인계 기능은 경험 근거 부록을 로컬에서만 만들고 검토합니다. 이 프로젝트는 데이터를 업로드하지 않으며 AI Job Search 프로필도 수정하지 않습니다. [AI Job Search](https://github.com/ai-job-search-dev/ai-job-search)의 `/setup`은 검토를 마친 `documents/cv/`의 `.tex` 파일을 가져오지만, 개인 후보자 데이터를 Git으로 추적되는 프로필 파일에 기록합니다. 비공개 작업 복사본을 사용하고, 후보자 데이터를 공개 업스트림 저장소나 공개 포크에 push하지 마세요. `/setup` 이후에는 AI Job Search의 기존 `/apply`, `/interview`, `/outcome` 워크플로를 사용할 수 있습니다. 이는 업스트림 명령이며, 이 프로젝트는 채용 검색, 지원 관리, PDF 검증, 면접 자동화를 제공하지 않습니다. AI Job Search와 제휴하거나 보증받은 관계가 아닙니다. 자세한 내용은 [인계 명령 및 개인정보 보호 안내](.github/skills/resume-from-work/references/tailoring.md)를 참고하세요.
 
 ## 아키텍처 개요
 
