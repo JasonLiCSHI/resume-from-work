@@ -369,6 +369,66 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                 self.assertIn("canonical public upstream", result.stderr.lower())
                 self.assertFalse((cv / "resume-from-work-en.tex").exists())
 
+    def test_remote_normalization_accepts_only_canonical_url_forms(self):
+        canonical = (
+            "https://github.com/ai-job-search-dev/ai-job-search",
+            "HTTPS://GITHUB.COM/AI-JOB-SEARCH-DEV/AI-JOB-SEARCH.GIT",
+            "ssh://git@GitHub.com/ai-job-search-dev/ai-job-search.git",
+            "git@GitHub.com:AI-JOB-SEARCH-DEV/AI-JOB-SEARCH",
+        )
+        malformed = (
+            "https://user:secret@github.com/ai-job-search-dev/ai-job-search.git",
+            "https://github.com:443/ai-job-search-dev/ai-job-search",
+            "https://github.com/ai-job-search-dev/ai-job-search?token=secret",
+            "https://github.com/ai-job-search-dev/ai-job-search#secret",
+            "https://github.com/ai-job-search-dev/ai-job-search?",
+            "https://github.com/ai-job-search-dev/ai-job-search#",
+            "ssh://user:secret@github.com/ai-job-search-dev/ai-job-search",
+            "git@github.com:ai-job-search-dev/ai-job-search?token=secret",
+            "git:secret@github.com:ai-job-search-dev/ai-job-search",
+        )
+
+        for remote in canonical:
+            with self.subTest(remote=remote):
+                self.assertEqual(
+                    self.module.PUBLIC_UPSTREAM,
+                    self.module.normalize_remote(remote),
+                )
+        for remote in malformed:
+            with self.subTest(remote=remote):
+                self.assertIsNone(self.module.normalize_remote(remote))
+
+    def test_private_copy_rejects_ambiguous_upstream_variants_without_echoing_credentials(self):
+        remotes = (
+            "https://user:secret@github.com/ai-job-search-dev/ai-job-search.git",
+            "https://github.com:443/ai-job-search-dev/ai-job-search",
+            "https://github.com/ai-job-search-dev/ai-job-search?token=secret",
+            "https://github.com/ai-job-search-dev/ai-job-search#secret",
+            "https://github.com/ai-job-search-dev/ai-job-search?",
+            "https://github.com/ai-job-search-dev/ai-job-search#",
+            "ssh://user:secret@github.com/ai-job-search-dev/ai-job-search",
+            "git@github.com:ai-job-search-dev/ai-job-search?token=secret",
+            "git:secret@github.com:ai-job-search-dev/ai-job-search",
+        )
+        for remote in remotes:
+            with self.subTest(remote=remote), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "job-search"
+                cv = initialize_job_search_repository(root, remote=remote)
+                bank_path, target_path = self.write_inputs(Path(directory))
+
+                result = self.run_handoff(
+                    root,
+                    bank_path,
+                    target_path,
+                    "--confirm-content-reviewed",
+                    "--confirm-private-copy",
+                )
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("ambiguous variant", result.stderr.lower())
+                self.assertNotIn("secret", result.stdout + result.stderr)
+                self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
     def test_local_only_attestation_succeeds_with_do_not_push_warning(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "job-search"

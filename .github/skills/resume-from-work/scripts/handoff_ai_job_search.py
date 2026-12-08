@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
@@ -39,6 +39,7 @@ TEX_ESCAPES = {
 }
 
 PUBLIC_UPSTREAM = "github.com/ai-job-search-dev/ai-job-search"
+PUBLIC_UPSTREAM_PATH = "/ai-job-search-dev/ai-job-search"
 
 
 def escape_tex(value):
@@ -97,21 +98,79 @@ def render_addendum(bank, target, language):
 
 def normalize_remote(remote):
     remote = remote.strip()
-    scp_match = re.fullmatch(r"(?:[^@/:]+@)?github\.com:(.+)", remote, re.IGNORECASE)
+    scp_match = re.fullmatch(
+        r"(?P<user>[^@/]+)@(?P<host>[^/:]+):(?P<path>.+)",
+        remote,
+        re.IGNORECASE,
+    )
     if scp_match:
-        path = scp_match.group(1)
-        host = "github.com"
-    else:
-        parsed = urlsplit(remote)
-        if parsed.scheme.lower() not in ("https", "ssh") or not parsed.hostname:
-            return None
-        host = parsed.hostname.lower()
-        path = parsed.path
+        if (
+            scp_match.group("user").casefold() == "git"
+            and scp_match.group("host").casefold() == "github.com"
+            and _is_canonical_path(scp_match.group("path"))
+        ):
+            return PUBLIC_UPSTREAM
+        return None
 
-    path = path.strip("/")
-    if path.lower().endswith(".git"):
+    try:
+        parsed = urlsplit(remote)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.casefold()
+    if parsed.hostname is None or parsed.hostname.casefold() != "github.com":
+        return None
+    if "?" in remote or "#" in remote or not _is_canonical_path(parsed.path):
+        return None
+    if scheme == "https" and parsed.netloc.casefold() == "github.com":
+        return PUBLIC_UPSTREAM
+    if scheme == "ssh" and parsed.netloc.casefold() == "git@github.com":
+        return PUBLIC_UPSTREAM
+    return None
+
+
+def _is_canonical_path(path):
+    if not path.startswith("/"):
+        path = f"/{path}"
+    return path.casefold() in (
+        PUBLIC_UPSTREAM_PATH,
+        f"{PUBLIC_UPSTREAM_PATH}.git",
+    )
+
+
+def _targets_public_upstream(remote):
+    if normalize_remote(remote) == PUBLIC_UPSTREAM:
+        return True
+
+    scp_match = re.fullmatch(
+        r"(?P<user>[^@/]+)@(?P<host>[^/:]+):(?P<path>.*)",
+        remote.strip(),
+        re.IGNORECASE,
+    )
+    if scp_match:
+        path = re.split(r"[?#]", scp_match.group("path"), maxsplit=1)[0]
+        return (
+            scp_match.group("host").casefold() == "github.com"
+            and _path_targets_upstream(path)
+        )
+
+    try:
+        parsed = urlsplit(remote.strip())
+    except ValueError:
+        return False
+    return (
+        parsed.hostname is not None
+        and parsed.hostname.casefold() == "github.com"
+        and _path_targets_upstream(parsed.path)
+    )
+
+
+def _path_targets_upstream(path):
+    path = unquote(path).rstrip("/").casefold()
+    if not path.startswith("/"):
+        path = f"/{path}"
+    if path.endswith(".git"):
         path = path[:-4]
-    return f"{host}/{path}".lower()
+    return path == PUBLIC_UPSTREAM_PATH
 
 
 def git_output(root, *arguments):
@@ -178,9 +237,17 @@ def validate_destination(destination, language, private_copy):
     if private_copy:
         remotes = git_output(worktree_root, "remote").splitlines()
         if "origin" in remotes:
-            urls = git_output(worktree_root, "remote", "get-url", "--all", "origin").splitlines()
-            if any(normalize_remote(url) == PUBLIC_UPSTREAM for url in urls):
-                raise ValueError("Private-copy mode cannot use the canonical public upstream as origin.")
+            urls = git_output(
+                worktree_root,
+                "config",
+                "--local",
+                "--get-all",
+                "remote.origin.url",
+            ).splitlines()
+            if any(_targets_public_upstream(url) for url in urls):
+                raise ValueError(
+                    "Private-copy mode cannot use the canonical public upstream or an ambiguous variant as origin."
+                )
 
     return output
 
