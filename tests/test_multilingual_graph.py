@@ -70,6 +70,14 @@ class MultilingualGraphTests(unittest.TestCase):
         self.assertIn(("run", "function", 1), definitions)
         self.assertNotIn("run", {name for name, _, _ in candidates})
 
+    def test_cpp_qualified_method_definitions(self):
+        source = b"void ns::Worker::run() { helper(); }"
+        definitions, candidates, partial = parse_source(self.parsers["cpp"], source)
+        self.assertFalse(partial)
+        self.assertIn(("run", "function", 1), definitions)
+        self.assertIn("helper", {name for name, _, _ in candidates})
+        self.assertNotIn("run", {name for name, _, _ in candidates})
+
     def test_collector_builds_queries_and_reuses_versioned_cache(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

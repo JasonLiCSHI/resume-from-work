@@ -9,11 +9,13 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from multilingual_graph import language_for, load_parsers, parse_source
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_PYTHON_BYTES = 128 * 1024
 BATCH_SIZE = 64
 

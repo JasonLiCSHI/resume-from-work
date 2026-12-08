@@ -165,6 +165,17 @@ class GitCollectorTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Git show failed.*fatal:"):
             patch_excerpt(self.repo, "0" * 40)
 
+    def test_collector_runs_in_isolated_python_without_site_packages(self):
+        self.commit("dev@example.test", 10, "First", "first")
+        output = self.root / "isolated.json"
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", str(SCRIPTS / "collect.py"), "--repo", str(self.repo),
+             "--author", "dev@example.test", "--since", "2025-01-01", "--output", str(output), "--code-graph"],
+            env=self.env, capture_output=True, text=True,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, len(json.loads(output.read_text(encoding="utf-8"))["commits"]))
+
     def test_remote_use_is_temporary_and_never_checks_out_the_repo(self):
         commit = self.commit("dev@example.test", 10, "First", "with a working tree file")
 

@@ -66,7 +66,7 @@ def declaration_name(node):
     if node.type == "function_definition":
         name = node.child_by_field_name("declarator")
         while name and name.type not in IDENTIFIERS:
-            name = name.child_by_field_name("declarator")
+            name = name.child_by_field_name("declarator") or name.child_by_field_name("name")
         return name
     if node.type in {"class_declaration", "function_declaration"}:
         return next((child for child in node.named_children if child.type in IDENTIFIERS), None)

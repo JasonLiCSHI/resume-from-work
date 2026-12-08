@@ -5,14 +5,18 @@ import re
 import sqlite3
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from urllib.parse import urlsplit
 
-from code_graph import build_graph, snapshot
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+
+from code_graph import build_graph, read_graph, snapshot
 from work_items import WorkItems, parse_scope
 
 
@@ -234,9 +238,10 @@ def main():
                 graph = build_graph(partial(git_bytes, offline=True), repo, ref, output.parent,
                                     multilingual=args.graph_multilanguage)
                 if args.graph_multilanguage:
-                    with sqlite3.connect(graph[0]) as db:
-                        skipped_languages = json.loads(snapshot(db)[3])
-                        partial_languages = json.loads(snapshot(db)[4])
+                    with closing(read_graph(graph[0])) as db:
+                        _, _, _, skipped_json, partial_json = snapshot(db)
+                    skipped_languages = json.loads(skipped_json)
+                    partial_languages = json.loads(partial_json)
         items = match_work_items(commits, scope)
         report = {
             "provider": scope.provider if scope else None,
