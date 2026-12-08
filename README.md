@@ -44,7 +44,17 @@ In the output folder:
 - `resume-zh.html` and `resume-en.html`: clean, single-column layouts to open and print locally.
 - `resume-review.md`: the private requirement-to-experience mapping and its evidence. **Review this; do not send it with your application.**
 
-The examples are invented. You can try another target using the same sample experience and a **new output folder**; the selected achievements change without re-entering the source. See [the data format](.github/skills/resume-from-work/references/tailoring.md).
+The examples are invented, not real career evidence. The sample target selects
+three achievements, with fictional evidence references visible only in the
+private review. You can try another target using the same sample experience
+and a **new output folder**; the selected achievements change without
+re-entering the source. See [the data format](.github/skills/resume-from-work/references/tailoring.md).
+
+To make a PDF, open `resume-en.html` or `resume-zh.html` in a browser, choose
+Print (Ctrl+P on Windows/Linux, Command+P on macOS), select **Save as PDF**,
+and save it privately. Check the preview and copy text from the PDF to verify
+layout and reading order. DOCX export is not included, and neither PDF nor
+HTML has been validated against any particular ATS.
 
 ## Use it for your own job search
 
@@ -52,7 +62,14 @@ The examples are invented. You can try another target using the same sample expe
 2. Open it in an Agent Skills-compatible client. Tell the agent the role or paste the job description, then provide one starting point: your resume, a few notes, a repository, or a confirmed experience bank. It will use the sources you have already shared instead of asking for everything again.
 3. Confirm the contribution review before using a draft. Add another job description later to tailor your existing experience without pulling it all again.
 
-If Git evidence would help, the Skill defaults to the current branch and the last six months. Review or change the author email, branch, and date range if needed. Add a work-item link only when you want Jira or Azure DevOps evidence; if a token is required, enter it only at the hidden prompt in **your own terminal**. A missing token or ticket must not block using your resume, notes, or Git history.
+If Git evidence would help, the collector requires **Git 2.37.0+** and Python
+3.10+ and checks the Git version before collection. It defaults to the current
+branch and the last six months. Review or change the author email, branch, and
+date range if needed. Add a work-item link only when you want Jira or Azure
+DevOps evidence; if a token is required, enter it only at the hidden prompt in
+**your own terminal**. A missing token or ticket must not block using your
+resume, notes, or Git history. Git errors include diagnostic stderr; review
+and redact it before sharing because it may contain private paths or URLs.
 
 Use the [collection guide](.github/skills/resume-from-work/references/collection.md) for private repositories and supported work-item links.
 
@@ -77,11 +94,11 @@ and commands](.github/skills/resume-from-work/references/tailoring.md).
 The architecture is deliberately small:
 
 - **Git collector:** reads selected commits and changed paths; optionally reads work-item titles, types, and states. It never needs a database service.
-- **Local code graph (optional):** a versioned SQLite index built from the selected commit. It maps files and directories in any language, and static Python definitions and imports. No external MCP is required. It gives code context; it cannot prove authorship or runtime behavior.
+- **Local code graph (optional):** a versioned SQLite index built from the selected commit. The default indexes paths and Python definitions and local imports without extra packages. The [optional multilingual mode](.github/skills/resume-from-work/references/collection.md#optional-multilingual-graph) adds definitions and same-name candidate occurrences for C#, Java, JavaScript, TypeScript, Go, Rust, C/C++, Ruby, PHP, Kotlin and Swift. Candidates are not resolved references or a call graph, and results can be incomplete. No external MCP is required; the graph cannot prove authorship or runtime behavior.
 - **Reusable experience + target:** separate confirmed career facts from the requirements of one job. Selecting a different role does not change the facts.
 - **Local renderer:** turns supported achievements into Markdown and standalone print HTML, with gaps and evidence notes in a separate review. No theme downloads or third-party Python packages.
 
-This is a resume-writing aid, not a promise to pass a particular ATS or employer’s screening. Verify the final content and requested file format. PDF printing is local; DOCX generation is not included.
+This is a resume-writing aid, not a promise to pass a particular ATS or employer’s screening. A `confirmed` label is user-provided; the renderer cannot verify the truth or provenance of a claim. Verify every final claim and the requested file format.
 
 ## Contributing
 
@@ -90,5 +107,10 @@ Run the offline test suite with Python 3.10+:
 ```powershell
 python -B -S -m unittest discover -s tests -v
 ```
+
+The optional multilingual parser tests require the dependencies in
+`scripts/requirements-graph.txt` under the skill directory; run them with
+`python -B -m unittest discover -s tests -p test_multilingual_graph.py -v`
+(without `-S`).
 
 **If this makes it easier to explain the value of your work, give it a star and share what would make it more useful to you.** Feedback on the workflow and output matters more than another template.

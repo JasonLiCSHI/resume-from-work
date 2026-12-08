@@ -55,9 +55,16 @@ When analyzing code, add `--code-graph` to the collector command after confirmin
 the source and private output directory. This builds or reuses the bundled
 SQLite graph for the selected commit before code analysis. It works with only
 Git and Python; no MCP, service, checkout, or package installation is required.
-It indexes committed paths and static Python definitions and local imports,
-not work item contents, credentials, uncommitted files, or runtime call paths.
-Other languages have directory and file relationships only.
+The default mode indexes committed paths and static Python definitions and local
+imports, not work item contents, credentials, uncommitted files, or runtime call
+paths. Other languages have paths only by default. When the user wants supported
+non-Python languages, offer the optional multilingual dependencies and
+`--graph-multilanguage`; see the collection guide for setup and language scope.
+It indexes static definitions and same-name candidate occurrences, not resolved
+references or call relationships. Candidates may be unrelated or incomplete;
+check source or a language server before asserting a relationship. Python
+imports are not a symbol reference or call graph. Check reported skipped and
+partial parse counts.
 
 Query the graph with `scripts/code_graph.py <graph> --file <changed-path>` before
 opening code. Prefer the bounded path, directory, or symbol results over reading

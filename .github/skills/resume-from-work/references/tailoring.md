@@ -63,14 +63,18 @@ overlap. If nothing is supported, the renderer produces the review only.
 
 - `resume-zh.md` / `resume-en.md`: editable application drafts.
 - `resume-zh.html` / `resume-en.html`: local single-column print drafts. Open
-  locally and print to PDF if accepted by the posting. Check headings,
-  line wrapping, and whether copied Chinese and English text reads in order.
-  When required, convert the Markdown to DOCX locally; DOCX generation is not built in.
+  the file in a browser, press Ctrl+P (Windows/Linux) or Command+P (macOS),
+  select Save as PDF, and save to a private directory if the posting accepts
+  PDF. Check the print preview, headings and wrapping, then copy text from the
+  saved PDF to verify reading order. When required, convert the Markdown to
+  DOCX locally; DOCX generation is not built in.
 - `resume-review.md`: private requirement mapping, gaps and optional evidence
   notes. Do not submit it.
 
 The bundled template does not fetch themes, scripts, fonts, or stylesheets.
-Resume formats differ by posting; do not claim the template passes every ATS.
+Neither HTML nor PDF has been validated against a particular ATS. The renderer
+trusts the input `confirmed` status and cannot verify evidence or truth; review
+each claim before submitting. Resume formats differ by posting.
 
 ## Optional AI Job Search handoff
 

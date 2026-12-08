@@ -57,15 +57,17 @@ class ResumeRendererTests(unittest.TestCase):
                 lead_resume = (lead / f"resume-{language}.{extension}").read_text(encoding="utf-8")
                 self.assertLess(platform_resume.index(batch), platform_resume.index(retry))
                 self.assertEqual(1, platform_resume.count(batch))
-                self.assertNotIn(release, platform_resume)
+                self.assertLess(platform_resume.index(retry), platform_resume.index(release))
                 self.assertLess(lead_resume.index(release), lead_resume.index(batch))
                 self.assertNotIn(retry, lead_resume)
                 for text in (platform_resume, lead_resume):
                     for fact in ("2022.04 – 2025.01", "180 ms", "60 ms"):
                         self.assertIn(fact, text)
-                    for private in ("EXAMPLE-123", "Kubernetes", "Manage budgets", "Budget ownership", "预算职责"):
+                    for private in ("EXAMPLE-123", "EXAMPLE-124", "EXAMPLE-125", "Kubernetes", "Manage budgets", "Budget ownership", "预算职责"):
                         self.assertNotIn(private, text)
         self.assertIn("Kubernetes", (platform / "resume-review.md").read_text(encoding="utf-8"))
+        for evidence in ("EXAMPLE-123", "EXAMPLE-124", "EXAMPLE-125"):
+            self.assertIn(evidence, (platform / "resume-review.md").read_text(encoding="utf-8"))
         review = (lead / "resume-review.md").read_text(encoding="utf-8")
         self.assertIn("not employer requirements", review)
         self.assertIn("partial", review)

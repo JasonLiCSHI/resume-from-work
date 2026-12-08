@@ -19,6 +19,10 @@
 
 复制整个 [`resume-from-work` 技能目录](.github/skills/resume-from-work) 到兼容 Agent Skills 的客户端，即可用虚构素材试跑。自己的私有 Git 和工单在本地终端读取，工单是可选项；无 Token 或无工单时仍可用旧简历、笔记和 Git。默认生成中英文 Markdown 和可本地打印的单栏 HTML。完整步骤见[采集指南](.github/skills/resume-from-work/references/collection.md)。
 
+采集器需要 **Git 2.37.0 及以上**和 Python 3.10 及以上，会预先检查 Git 版本。Git 报错包含 stderr，分享前请检查并删除其中的私人路径或 URL。
+
+要保存 PDF，在浏览器打开生成的 `resume-zh.html` 或 `resume-en.html`，按 Windows/Linux 的 Ctrl+P 或 macOS 的 Command+P，选择“保存为 PDF”并保存到私人目录；检查预览，并从 PDF 复制文本确认顺序。项目不生成 DOCX，也没有验证 HTML 或 PDF 能通过任何特定 ATS。虚构示例输出三条成果及私人核对页，不代表真实经历。
+
 ## 可选：继续使用 AI Job Search
 
 可选交接只在本地创建并审阅经历证据附录；本项目不会上传数据，也不会修改 AI Job Search 个人资料。[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search) 的 `/setup` 会导入 `documents/cv/` 中经审阅的 `.tex`，但也会把个人候选人数据写入受 Git 跟踪的资料文件。请使用私有工作副本；不要把候选人数据推送到公开上游仓库或公开 Fork。`/setup` 之后，可以使用 AI Job Search 现有的 `/apply`、`/interview` 和 `/outcome` 工作流。这些是上游命令，本项目不提供求职搜索、申请跟踪、PDF 验证或面试自动化；双方没有隶属或背书关系。详见[交接命令和隐私保护说明](.github/skills/resume-from-work/references/tailoring.md)。
@@ -26,6 +30,8 @@
 ## 架构概览
 
 Git 采集器整理提交证据 → 可选的本地 SQLite 代码图帮助理解代码结构 → Agent 将已确认的经历对应到一个目标岗位 → 本地渲染器生成简历和独立的核对页。**不依赖外部 MCP，不下载第三方简历主题；不确定的业绩数据由你确认，绝不靠猜测补齐。**
+
+默认代码图对非 Python 语言仅索引文件和目录；Python 额外提供静态定义和本地导入。安装可选解析器并启用[多语言模式](.github/skills/resume-from-work/references/collection.md#optional-multilingual-graph)后，可为 C#、Java、JavaScript、TypeScript、Go、Rust、C/C++、Ruby、PHP、Kotlin 和 Swift 索引定义及同名候选使用位置。**候选位置不是已解析的引用关系**，可能误匹配或遗漏，也不构成调用图；请用编译器或语言服务器核实。`confirmed` 是输入者的声明，程序无法验证内容真实性或证据来源，提交前仍须逐条人工核实。
 
 欢迎点 Star、试用虚构示例，并告诉我们哪一步对你找工作最有帮助、哪里还需要改进。
 

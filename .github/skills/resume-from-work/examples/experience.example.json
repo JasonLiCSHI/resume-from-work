@@ -21,7 +21,8 @@
           "bullet": {
             "zh": "协调两个团队完成分阶段上线，制定回滚条件并主持上线评审。",
             "en": "Coordinated a phased rollout across two teams, defining rollback criteria and leading release reviews."
-          }
+          },
+          "evidence": "Fictional rollout review EXAMPLE-124 (private review only)"
         },
         {
           "id": "retry",
@@ -29,7 +30,8 @@
           "bullet": {
             "zh": "实现带退避的重试，并添加重试耗尽后的告警。",
             "en": "Implemented retries with backoff and added an alert for exhausted retries."
-          }
+          },
+          "evidence": "Fictional change and alert review EXAMPLE-125 (private review only)"
         },
         {
           "id": "budget",

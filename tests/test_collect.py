@@ -4,8 +4,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from datetime import date
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -17,8 +18,49 @@ SCRIPTS = Path(__file__).resolve().parents[1] / ".github" / "skills" / "resume-f
 sys.path.insert(0, str(SCRIPTS))
 
 from code_graph import build_graph
-from collect import PATCH_LIMIT, collect_commits, git as run_git, git_bytes, match_work_items, repository
+from collect import PATCH_LIMIT, check_git_version, collect_commits, git as run_git, git_bytes, match_work_items, patch_excerpt, repository
 from work_items import HTTPStatus, WorkItems, parse_scope
+
+
+class GitPreflightTests(unittest.TestCase):
+    def test_supported_git_versions(self):
+        for version in (b"git version 2.37.0\n", b"git version 2.47.1.windows.1\n", b"git version 2.39.3 (Apple Git-146)\n"):
+            with self.subTest(version=version), patch("collect.subprocess.run", return_value=subprocess.CompletedProcess([], 0, version, b"")):
+                check_git_version()
+
+    def test_old_or_unrecognized_git_is_rejected(self):
+        for version, message in ((b"git version 2.36.9\n", "found git version 2.36.9"),
+                                 (b"unexpected version\n", "Cannot determine Git version")):
+            with self.subTest(version=version), patch("collect.subprocess.run", return_value=subprocess.CompletedProcess([], 0, version, b"")):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    check_git_version()
+
+    def test_version_failure_preserves_stderr(self):
+        result = subprocess.CompletedProcess([], 2, b"", b"version diagnostic\n")
+        with patch("collect.subprocess.run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "version diagnostic"):
+                check_git_version()
+
+    def test_missing_git_reports_installation_requirement(self):
+        with patch("collect.subprocess.run", side_effect=FileNotFoundError):
+            with self.assertRaisesRegex(RuntimeError, "Install Git 2.37.0 or newer"):
+                check_git_version()
+
+    def test_old_git_stops_before_opening_repository_or_writing_report(self):
+        from collect import main
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / "report.json"
+            args = ["collect.py", "--repo", scratch, "--author", "dev@example.test",
+                    "--since", "2025-01-01", "--output", str(output)]
+            result = subprocess.CompletedProcess([], 0, b"git version 2.36.9\n", b"")
+            errors = StringIO()
+            with patch.object(sys, "argv", args), patch("collect.subprocess.run", return_value=result) as run, redirect_stderr(errors):
+                with self.assertRaises(SystemExit) as exit:
+                    main()
+            self.assertEqual(1, exit.exception.code)
+            self.assertIn("Git 2.37.0 or newer", errors.getvalue())
+            self.assertFalse(output.exists())
+            run.assert_called_once()
 
 
 class GitCollectorTests(unittest.TestCase):
@@ -116,6 +158,13 @@ class GitCollectorTests(unittest.TestCase):
         self.assertIn("exceed --max-commits", result.stderr)
         self.assertFalse(output.exists())
 
+    def test_git_failures_include_stderr_for_commands_and_patch(self):
+        self.commit("dev@example.test", 10, "First", "first")
+        with self.assertRaisesRegex(RuntimeError, "Git rev-parse failed.*fatal:"):
+            git_bytes(self.repo, "rev-parse", "--verify", "nonexistent-ref")
+        with self.assertRaisesRegex(RuntimeError, "Git show failed.*fatal:"):
+            patch_excerpt(self.repo, "0" * 40)
+
     def test_remote_use_is_temporary_and_never_checks_out_the_repo(self):
         commit = self.commit("dev@example.test", 10, "First", "with a working tree file")
 
@@ -158,10 +207,13 @@ class GitCollectorTests(unittest.TestCase):
         result, evidence = self.collect("--code-graph")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Python files not parsed", result.stdout)
+        self.assertIn("No symbol references or call graph", result.stdout)
         self.assertEqual(sha, json.loads(evidence.read_text(encoding="utf-8"))["commits"][0]["sha"])
         graph, = self.root.glob("code-graph-*.sqlite3")
 
         worker = self.query_graph(graph, "--file", "pkg/worker.py", "--limit", "1")
+        self.assertIn("All languages: file and directory paths only", worker["index_scope"])
+        self.assertIn("no symbol references or call graph", worker["index_scope"])
         self.assertEqual(sha, worker["commit"])
         self.assertEqual(2, worker["skipped_python"])
         self.assertEqual([{"name": "Worker", "kind": "class", "line": 4}], worker["symbols"])

@@ -3,7 +3,8 @@
   "source": "jd",
   "requirements": [
     {"requirement": "Improve database read performance", "status": "supported", "ids": ["batch"]},
-    {"requirement": "Design resilient retry behavior", "status": "supported", "ids": ["retry", "batch"]},
+    {"requirement": "Design resilient retry behavior", "status": "supported", "ids": ["retry"]},
+    {"requirement": "Coordinate safe production rollouts", "status": "supported", "ids": ["release"]},
     {"requirement": "Operate Kubernetes clusters", "status": "gap", "ids": []}
   ]
 }

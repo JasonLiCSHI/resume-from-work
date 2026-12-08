@@ -9,14 +9,36 @@ from contextlib import contextmanager
 from datetime import date
 from functools import partial
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from urllib.parse import urlsplit
 
-from code_graph import build_graph
+from code_graph import build_graph, snapshot
 from work_items import WorkItems, parse_scope
 
 
 PATCH_LIMIT = 32_768
+MIN_GIT_VERSION = (2, 37, 0)
+
+
+def git_error(operation, returncode, stderr):
+    detail = stderr.decode("utf-8", errors="replace").strip()
+    return f"Git {operation} failed (exit {returncode})" + (f": {detail}" if detail else ".")
+
+
+def check_git_version():
+    try:
+        result = subprocess.run(["git", "--version"], capture_output=True, timeout=60)
+    except FileNotFoundError:
+        raise RuntimeError("Git was not found. Install Git 2.37.0 or newer and make it available on PATH.") from None
+    if result.returncode:
+        raise RuntimeError(git_error("--version", result.returncode, result.stderr))
+    version = result.stdout.decode("utf-8", errors="replace").strip()
+    match = re.match(r"^git version (\d+)\.(\d+)(?:\.(\d+))?(?:\D.*)?$", version)
+    if not match:
+        raise RuntimeError(f"Cannot determine Git version from: {version!r}. Git 2.37.0 or newer is required.")
+    installed = tuple(int(part or 0) for part in match.groups())
+    if installed < MIN_GIT_VERSION:
+        raise RuntimeError(f"Git 2.37.0 or newer is required; found {version}. Please upgrade Git.")
 
 
 def git_command(repo, *args):
@@ -30,7 +52,7 @@ def git_bytes(repo, *args, timeout=60, stdin=None, offline=False):
     )
     if result.returncode:
         operation = "clone" if args[0] == "-c" else args[0]
-        raise RuntimeError(f"Git {operation} failed (exit {result.returncode}); check access and branch.")
+        raise RuntimeError(git_error(operation, result.returncode, result.stderr))
     return result.stdout
 
 
@@ -82,13 +104,15 @@ def repository(source, branch):
 def patch_excerpt(repo, sha):
     command = git_command(repo, "show", "--format=", "--patch", "--no-ext-diff", "--no-textconv",
                           "--no-color", "--no-notes", "--no-show-signature", sha, "--")
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+    with TemporaryFile() as errors, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors) as process:
         raw = process.stdout.read(PATCH_LIMIT + 1)
         truncated = len(raw) > PATCH_LIMIT
         if truncated:
             process.terminate()
-        if process.wait() and not truncated:
-            raise RuntimeError("Git could not read the requested patch.")
+        returncode = process.wait()
+        if returncode and not truncated:
+            errors.seek(0)
+            raise RuntimeError(git_error("show", returncode, errors.read()))
     return {"text": raw[:PATCH_LIMIT].decode("utf-8", errors="replace"), "truncated": truncated}
 
 
@@ -179,6 +203,8 @@ def main():
     parser.add_argument("--work-items", help="An Azure DevOps Services or Jira Cloud work item scope URL")
     parser.add_argument("--include-patches", action="store_true", help="Include private patch excerpts (up to 32 KiB per commit)")
     parser.add_argument("--code-graph", action="store_true", help="Build or reuse a private local code graph next to the report")
+    parser.add_argument("--graph-multilanguage", action="store_true",
+                        help="Include optional multilingual definitions and candidate occurrences (requires --code-graph)")
     parser.add_argument("--output", required=True, type=Path, help="New private JSON file; never overwritten")
     args = parser.parse_args()
     if not re.fullmatch(r"[^@\s<>\x00-\x1f]+@[^@\s<>\x00-\x1f]+", args.author):
@@ -187,6 +213,8 @@ def main():
         parser.error("--until must be on or after --since")
     if not 1 <= args.max_commits <= 500:
         parser.error("--max-commits must be between 1 and 500")
+    if args.graph_multilanguage and not args.code_graph:
+        parser.error("--graph-multilanguage requires --code-graph")
     try:
         output = args.output.expanduser()
         if output.exists():
@@ -194,13 +222,21 @@ def main():
         if not output.parent.is_dir():
             raise ValueError("Create the private output directory before running the collector.")
         scope = parse_scope(args.work_items) if args.work_items else None
+        check_git_version()
         graph = None
+        skipped_languages = {}
+        partial_languages = {}
         with repository(args.repo, args.branch) as (repo, ref):
             if args.code_graph:
                 ref = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
             commits = collect_commits(repo, ref, args, scope)
             if args.code_graph:
-                graph = build_graph(partial(git_bytes, offline=True), repo, ref, output.parent)
+                graph = build_graph(partial(git_bytes, offline=True), repo, ref, output.parent,
+                                    multilingual=args.graph_multilanguage)
+                if args.graph_multilanguage:
+                    with sqlite3.connect(graph[0]) as db:
+                        skipped_languages = json.loads(snapshot(db)[3])
+                        partial_languages = json.loads(snapshot(db)[4])
         items = match_work_items(commits, scope)
         report = {
             "provider": scope.provider if scope else None,
@@ -227,6 +263,14 @@ def main():
     if graph is not None:
         path, reused, skipped = graph
         print(f"Local code graph {'reused' if reused else 'built'}: {path}")
+        if args.graph_multilanguage:
+            print("Graph scope: Python definitions and imports; other supported languages have definitions and same-name candidate occurrences, not resolved references or call graphs.")
+            if skipped_languages:
+                print(f"Multilingual files not parsed (size or encoding): {json.dumps(skipped_languages, sort_keys=True)}")
+            if partial_languages:
+                print(f"Multilingual files with partial syntax trees: {json.dumps(partial_languages, sort_keys=True)}")
+        else:
+            print("Graph scope: file and directory paths for all languages; definitions and local imports only for Python. No symbol references or call graph.")
         if skipped:
             print(f"Python files not parsed (over size limit or unsupported syntax): {skipped}")
     if scope and not matched:
