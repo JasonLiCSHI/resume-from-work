@@ -1,6 +1,6 @@
 # Resume from Work
 
-**English** | [中文](README.zh-CN.md)
+**English** | [中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 > **Turn the work you’ve already done into a resume you can stand behind—and tailor each application without starting over.**
 
