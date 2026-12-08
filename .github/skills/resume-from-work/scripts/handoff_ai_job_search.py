@@ -173,6 +173,43 @@ def _path_targets_upstream(path):
     return path == PUBLIC_UPSTREAM_PATH
 
 
+def effective_push_destination(root):
+    branch = git_output(root, "branch", "--show-current")
+    if branch:
+        destination = git_output(
+            root,
+            "config",
+            "--get",
+            f"branch.{branch}.pushRemote",
+            allow_missing=True,
+        )
+        if destination:
+            return destination
+
+    destination = git_output(
+        root,
+        "config",
+        "--get",
+        "remote.pushDefault",
+        allow_missing=True,
+    )
+    if destination:
+        return destination
+
+    if branch:
+        destination = git_output(
+            root,
+            "config",
+            "--get",
+            f"branch.{branch}.remote",
+            allow_missing=True,
+        )
+        if destination:
+            return destination
+
+    return "origin"
+
+
 def git_output(root, *arguments, allow_missing=False):
     try:
         result = subprocess.run(
@@ -237,29 +274,16 @@ def validate_destination(destination, language, private_copy):
         raise ValueError("Git could not validate the output ignore rule.")
 
     if private_copy:
-        remotes = git_output(worktree_root, "remote").splitlines()
-        if "origin" in remotes:
-            fetch_urls = git_output(
-                worktree_root,
-                "config",
-                "--local",
-                "--get-all",
-                "remote.origin.url",
-            ).splitlines()
+        push_destination = effective_push_destination(worktree_root)
+        remote_names = git_output(worktree_root, "remote").splitlines()
+        if push_destination != "." and push_destination in remote_names:
             push_urls = git_output(
                 worktree_root,
                 "config",
                 "--local",
                 "--get-all",
-                "remote.origin.pushurl",
+                f"remote.{push_destination}.pushurl",
                 allow_missing=True,
-            ).splitlines()
-            effective_fetch_urls = git_output(
-                worktree_root,
-                "remote",
-                "get-url",
-                "--all",
-                "origin",
             ).splitlines()
             effective_push_urls = git_output(
                 worktree_root,
@@ -267,14 +291,11 @@ def validate_destination(destination, language, private_copy):
                 "get-url",
                 "--push",
                 "--all",
-                "origin",
+                push_destination,
             ).splitlines()
-            if any(
-                _targets_public_upstream(url)
-                for url in fetch_urls + push_urls + effective_fetch_urls + effective_push_urls
-            ):
+            if any(_targets_public_upstream(url) for url in push_urls + effective_push_urls):
                 raise ValueError(
-                    "Private-copy mode cannot use the canonical public upstream or an ambiguous variant as origin."
+                    "Private-copy mode cannot push to the canonical public upstream or an ambiguous variant."
                 )
 
     return output

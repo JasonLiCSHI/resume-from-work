@@ -448,8 +448,106 @@ class AIJobSearchHandoffTests(unittest.TestCase):
                     "--add",
                     "--push",
                     "origin",
+                    "https://github.com/example/private-push.git",
+                ],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "set-url",
+                    "--add",
+                    "--push",
+                    "origin",
                     "git@github.com:ai-job-search-dev/ai-job-search.git",
                 ],
+                check=True,
+            )
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("canonical public upstream", result.stderr.lower())
+            self.assertFalse((cv / "resume-from-work-en.tex").exists())
+
+    def test_private_origin_with_fetch_only_public_upstream_remains_usable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(
+                root,
+                remote="https://github.com/example/private-copy.git",
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "add",
+                    "upstream",
+                    "https://github.com/ai-job-search-dev/ai-job-search.git",
+                ],
+                check=True,
+            )
+            branch = subprocess.run(
+                ["git", "-C", str(root), "branch", "--show-current"],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            ).stdout.strip()
+            subprocess.run(
+                ["git", "-C", str(root), "config", f"branch.{branch}.remote", "upstream"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "remote.pushDefault", "origin"],
+                check=True,
+            )
+            bank_path, target_path = self.write_inputs(Path(directory))
+
+            result = self.run_handoff(
+                root,
+                bank_path,
+                target_path,
+                "--confirm-content-reviewed",
+                "--confirm-private-copy",
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertTrue((cv / "resume-from-work-en.tex").is_file())
+
+    def test_private_copy_rejects_public_default_push_remote(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "job-search"
+            cv = initialize_job_search_repository(
+                root,
+                remote="https://github.com/example/private-copy.git",
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "add",
+                    "upstream",
+                    "https://github.com/ai-job-search-dev/ai-job-search.git",
+                ],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "remote.pushDefault", "upstream"],
                 check=True,
             )
             bank_path, target_path = self.write_inputs(Path(directory))
