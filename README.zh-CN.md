@@ -1,6 +1,6 @@
 # Resume from Work
 
-[English](README.md) | **中文**
+[English](README.md) | **中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 > **把你已经做过的工作，变成自己敢认、也更贴合目标岗位的简历；换岗位时，不用从头来过。**
 
